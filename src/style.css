@@ -2,3 +2,7 @@
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; } [hidden] { display: none !important; }
 #menu { position: fixed; inset: 0; display: grid; align-content: end; gap: 10px; padding: clamp(24px, 6vw, 84px); cursor: pointer; background: linear-gradient(20deg, #11121aee, #11121a55 45%, transparent 70%); }
 h1 { font: 700 clamp(64px, 11vw, 150px)/0.86 'Barlow Condensed', sans-serif; letter-spacing: -0.01em; } #menu p { max-width: 46ch; } #go { font: 700 22px 'Barlow Condensed', sans-serif; } body:not(.ready) #go { opacity: 0.4; }
+#hud { position: fixed; inset: 0; pointer-events: none; font-family: 'Barlow Condensed', sans-serif; text-shadow: 0 1px 3px #0009; }
+#cross { position: absolute; left: 50%; top: 50%; transition: opacity 0.1s; } #cross i { position: absolute; background: #fffc; box-shadow: 0 0 2px #0008; } #cross i:nth-child(-n+2) { width: 9px; height: 2px; top: -1px; } #cross i:nth-child(n+3) { width: 2px; height: 9px; left: -1px; }
+#cross i:nth-child(1) { right: var(--gap); } #cross i:nth-child(2) { left: var(--gap); } #cross i:nth-child(3) { bottom: var(--gap); } #cross i:nth-child(4) { top: var(--gap); }
+#ammo { position: absolute; right: clamp(20px, 3vw, 48px); bottom: clamp(16px, 3vh, 36px); font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; } #ammo b { font-size: 60px; line-height: 0.9; } #ammo.low b { color: #ff9a6b; }
