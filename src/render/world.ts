@@ -4,6 +4,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { detail, NOISE, patch, Sky, softShadows, swap, wet } from './patch.ts';
+import { rowboat } from './boats.ts';
 import { sees } from '../sim/space.ts';
 import { boxes, lamps, mounds, pans, type Box, type Skin } from '../sim/map.ts';
 
@@ -59,7 +60,7 @@ export class World {
     for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.7); this.lights.push(l); s.add(l); }
     // the lamp that lights the player casts shadows too, so a guard in the doorway throws his across the floor
     const lamp = this.lights[0]; lamp.castShadow = true; lamp.shadow.mapSize.setScalar(512); lamp.shadow.camera.near = 0.15; lamp.shadow.bias = -0.004; lamp.shadow.normalBias = 0.03; lamp.shadow.radius = 3; lamp.shadow.needsUpdate = this.sun.shadow.needsUpdate = true; lamp.shadow.autoUpdate = this.sun.shadow.autoUpdate = false;
-    this.ground(); this.boxes(); this.props(props); this.salt(); this.towers(); this.far(); this.lamps();
+    this.ground(); this.boxes(); this.props(props); this.landing(); this.salt(); this.towers(); this.far(); this.lamps();
   }
   /** Once everything is in the scene: every lit material learns how much sky it sees. */
   shade() { const done = new Set<THREE.Material>(); this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; for (const x of Array.isArray(m) ? m : m ? [m] : []) if (x instanceof THREE.MeshStandardMaterial && !done.has(x)) { done.add(x); patch(x, this.sky.patch()); } }); }
@@ -118,6 +119,8 @@ export class World {
     for (const [k, g] of lots) this.mesh(g, mats[k]![0]);
   }
 
+  /** Mara's boat, pulled up on the sand where the mission starts. */
+  private landing() { const o = this.mesh(rowboat(), surface('weathered_brown_planks', { color: 0xffffff, metalness: 0 })); o.position.set(-0.4, -0.06, 59.3); o.rotation.set(0.05, 0.5, 0.13); }
   private props(models: GLTF[]) {
     (['crate', 'milcrate', 'oldcrate', 'barrel', 'barrier'] as Skin[]).forEach((skin, n) => {
       const list = boxes.filter((b) => b.skin === skin), root = models[n].scene; root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(root, true), size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3());

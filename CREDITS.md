@@ -7,6 +7,7 @@
 | Soldier: [FREE [Military Soldier] RIGGED](https://sketchfab.com/3d-models/free-military-soldier-rigged-e9c56308a67d4a3db62e914fafa4d198) | BAMEN | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | First-person arms and the guards' submachine gun, from [fps animated smg](https://sketchfab.com/3d-models/fps-animated-smg-ea3dad7478624495a5a46f40127b0579) | DJMaesen | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Adaptation of both models | [Operation Steel Tide](https://github.com/AetherRadar/operation-steel-tide) | MIT |
+| Mara, from the Ultimate Modular Women pack |  [Quaternius](https://quaternius.com/packs/ultimatemodularwomen.html) | CC0 |
 | Soldier animations | [Quaternius](https://quaternius.com) | CC0 |
 | Rifle: [M4A1 Assault Rifle](https://opengameart.org/content/m4a1-assault-rifle), as adapted by Operation Steel Tide with parts by Quaternius | nisu | CC0 |
 | Pistol, bolt-action rifle, crates, barrels, barriers, radio, surfaces (stone, snow for the salt, linen for the uniforms) and sky | [Poly Haven](https://polyhaven.com) | CC0 |
