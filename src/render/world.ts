@@ -11,6 +11,8 @@ import { sees } from '../sim/space.ts';
 import { boxes, lamps, mounds, pans, type Box, type Skin } from '../sim/map.ts';
 
 export const SUN = new THREE.Vector3(-0.66, 0.3, -0.72).normalize();
+/** How many lamps really light the scene at once. */
+export const LAMPS = 2;
 const HAZE = 0x8d8195, tex = new THREE.TextureLoader();
 export type Load = (name: string) => Promise<GLTF>;
 let aniso = 4;
@@ -59,7 +61,7 @@ export class World {
     const turn = Math.atan2(SUN.x, SUN.z) - Math.atan2(0.683, 0.73); sky.colorSpace = THREE.SRGBColorSpace; s.background = sky; s.environment = this.env; s.backgroundRotation.y = s.environmentRotation.y = turn; s.backgroundIntensity = 0.8; s.environmentIntensity = 0.62;
     s.fog = new THREE.FogExp2(HAZE, 0.0062);
     const c = this.sun.shadow.camera; this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(2048); c.left = c.bottom = -30; c.right = c.top = 30; c.near = 1; c.far = 130; this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03; softShadows(60, 129); s.add(this.sun, this.sun.target);
-    for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.7); this.lights.push(l); s.add(l); }
+    for (let i = 0; i < LAMPS; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.7); this.lights.push(l); s.add(l); }
     // the lamp that lights the player casts shadows too, so a guard in the doorway throws his across the floor
     const lamp = this.lights[0]; lamp.castShadow = true; lamp.shadow.mapSize.setScalar(512); lamp.shadow.camera.near = 0.15; lamp.shadow.bias = -0.004; lamp.shadow.normalBias = 0.03; lamp.shadow.radius = 3; lamp.shadow.needsUpdate = this.sun.shadow.needsUpdate = true; lamp.shadow.autoUpdate = this.sun.shadow.autoUpdate = false;
     this.ground(); this.boxes(); this.props(props); this.landing(); await this.coast(load); this.salt(); this.towers(); this.far(); this.lamps();
@@ -95,7 +97,8 @@ export class World {
 
   private boxes() {
     const mats: Partial<Record<Skin, [THREE.Material, number]>> = { concrete: [patch(surface('concrete_wall_004', { color: 0xb5b0b0 }), wet(0.45)), 3], plaster: [surface('plastered_wall_04', { color: 0xc0b4aa }), 3], iron: [surface('worn_corrugated_iron', { color: 0xb8bcc4 }), 2.4], planks: [surface('weathered_brown_planks', { color: 0xb9aba0 }), 2], rust: [surface('rusty_metal_02'), 2], stone: [patch(surface('rustic_stone_wall_02', { color: 0xc4bcba }), wet(0.42)), 2.4], container: [surface('worn_corrugated_iron', { metalness: 0.4 }), 2.2] };
-    const lots = new Map<Skin, THREE.BufferGeometry[]>(), put = (k: Skin, ...g: THREE.BufferGeometry[]) => lots.set(k, [...(lots.get(k) ?? []), ...g]);
+    // one lot per surface and per 26 m square, so what is behind the player or a wall away is not drawn
+    const lots = new Map<string, [Skin, THREE.BufferGeometry[]]>(), put = (k: Skin, ...list: THREE.BufferGeometry[]) => { for (const g of list) { const p = g.attributes.position, key = `${k} ${Math.floor((p.getX(0) + 200) / 26)} ${Math.floor((p.getZ(0) + 200) / 26)}`, lot = lots.get(key); if (lot) lot[1].push(g); else lots.set(key, [k, [g]]); } };
     for (const b of boxes) {
       if (b.ghost) continue; const { x, y, z, w, h, d } = b, top = y + h;
       if (b.skin === 'container') {
@@ -117,17 +120,17 @@ export class World {
     // trims: roof edges and door frames keep the big plain walls from looking like cardboard
     put('concrete', bar(-2, 3.72, 9.35, 25.2, 0.2, 0.18), bar(-2, 3.72, -5.35, 25.2, 0.2, 0.18)); for (const [dx, dz] of [[-2, 9], [5.5, -5]]) put('planks', bar(dx - 1, 0, dz, 0.12, 2.36, 0.4), bar(dx + 1, 0, dz, 0.12, 2.36, 0.4), bar(dx, 2.3, dz, 2.12, 0.12, 0.4)); for (const [wx, wz] of [[-9, 9], [5, 9], [-9, -5]]) put('planks', bar(wx, 0.98, wz, 2, 0.08, 0.42), bar(wx, 2.3, wz, 2, 0.1, 0.36), bar(wx, 1.05, wz, 0.05, 1.25, 0.06));
     for (let z = -51; z <= -25; z += 4.33) put('rust', bar(9.25, 0, z, 0.2, 5.4, 0.2, 0x70757a), bar(27.75, 0, z, 0.2, 5.4, 0.2, 0x70757a), bar(18.5, 5.1, z, 18.6, 0.26, 0.16, 0x70757a)); put('concrete', bar(1, 3.4, -69.7, 5.6, 0.5, 0.9), bar(-1.75, 0, -69.7, 0.5, 4.5, 1), bar(3.75, 0, -69.7, 0.5, 4.5, 1));
-    for (const [k, g] of lots) this.mesh(g, mats[k]![0]);
+    for (const [k, g] of lots.values()) this.mesh(g, mats[k]![0]);
   }
 
   /** Mara's boat, pulled up on the sand where the mission starts. */
   private landing() { const o = this.mesh(rowboat(), surface('weathered_brown_planks', { color: 0xffffff, metalness: 0, side: THREE.DoubleSide })); o.position.set(-0.4, 0.03, 59.3); o.rotation.set(0.05, 0.5, 0.13); }
   private props(models: GLTF[]) {
     (['crate', 'milcrate', 'oldcrate', 'barrel', 'barrier'] as Skin[]).forEach((skin, n) => {
-      const list = boxes.filter((b) => b.skin === skin), root = models[n].scene; root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(root, true), size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3());
+      for (const zone of [0, 1, 2]) { const list = boxes.filter((b) => b.skin === skin && (b.z > 9.3 ? 0 : b.z > -6 ? 1 : 2) === zone); if (!list.length) continue; const root = models[n].scene; root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(root, true), size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3());
       root.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; const im = new THREE.InstancedMesh(o.geometry, o.material, list.length), m = new THREE.Matrix4(), q = new THREE.Matrix4();
         list.forEach((b, i) => { const flip = (size.x > size.z) !== (b.w > b.d) && Math.abs(b.w - b.d) > 0.1, w = flip ? b.d : b.w, d = flip ? b.w : b.d; m.makeTranslation(b.x, b.y, b.z).multiply(q.makeRotationY((flip ? Math.PI / 2 : 0) + (skin === 'barrel' ? i * 1.3 : skin === 'crate' ? Math.floor(i * 1.7) * Math.PI / 2 : i % 2 * Math.PI))).multiply(q.makeScale(w / size.x, b.h / size.y, d / size.z)).multiply(q.makeTranslation(-mid.x, -bb.min.y, -mid.z)).multiply(o.matrixWorld); im.setMatrixAt(i, m); });
-        im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im); });
+        im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im); }); }
     });
   }
   /** The island beyond the walls: ground, rocks along the water, shrubs and dry grass. */
@@ -139,7 +142,7 @@ export class World {
   }
   private salt() {
     const m = patch(new THREE.MeshStandardMaterial({ color: 0xd8cfd2, roughness: 0.92, map: this.salt2.c, normalMap: this.salt2.n, normalScale: new THREE.Vector2(1.3, 1.3) }), detail(4.7, 0.9), { key: 'heap', run: (sh) => { sh.vertexShader = swap(swap(sh.vertexShader, 'common', 'varying float vUp;'), 'begin_vertex', 'vUp = position.y;'); sh.fragmentShader = swap(swap(sh.fragmentShader, 'common', 'varying float vUp;'), 'map_fragment', 'diffuseColor.rgb *= mix(.58, 1., smoothstep(0., .5, vUp));'); } });
-    this.mesh(mounds.map(({ x, z, r, h }, k) => { const g = new THREE.CylinderGeometry(0.14, 1, 1, 36, 12, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = p.getY(i) + 0.5, a = Math.atan2(p.getZ(i), p.getX(i)), lump = 1 + 0.07 * Math.sin(a * 3 + k * 2) + 0.05 * Math.sin(a * 7 + v * 9 + k), rad = r * (1 - v ** 0.92 * 0.88) * lump; p.setXYZ(i, x + Math.cos(a) * rad, h * (v > 0.99 ? 0.985 : v), z + Math.sin(a) * rad); } const cap = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(r * 0.14, h * 0.05, r * 0.14).translate(x, h * 0.97, z); g.computeVertexNormals(); const all = mergeGeometries([g, cap])!, q = all.attributes.position, uv = all.attributes.uv; for (let i = 0; i < q.count; i++) uv.setXY(i, q.getX(i) / 1.7, -q.getZ(i) / 1.7); return all; }), m);
+    for (const [a, b] of [[-99, -11], [-11, 9], [9, 99]]) this.mesh(mounds.filter((q) => q.x > a && q.x <= b).map(({ x, z, r, h }, k) => { const g = new THREE.CylinderGeometry(0.14, 1, 1, 36, 12, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = p.getY(i) + 0.5, a = Math.atan2(p.getZ(i), p.getX(i)), lump = 1 + 0.07 * Math.sin(a * 3 + k * 2) + 0.05 * Math.sin(a * 7 + v * 9 + k), rad = r * (1 - v ** 0.92 * 0.88) * lump; p.setXYZ(i, x + Math.cos(a) * rad, h * (v > 0.99 ? 0.985 : v), z + Math.sin(a) * rad); } const cap = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(r * 0.14, h * 0.05, r * 0.14).translate(x, h * 0.97, z); g.computeVertexNormals(); const all = mergeGeometries([g, cap])!, q = all.attributes.position, uv = all.attributes.uv; for (let i = 0; i < q.count; i++) uv.setXY(i, q.getX(i) / 1.7, -q.getZ(i) / 1.7); return all; }), m);
   }
 
   private beam(len: number, r: number, colour: number, a: number) {
@@ -172,11 +175,11 @@ export class World {
     this.time.value += dt; const t = this.time.value; this.sea.update(t);
     this.fade += ((this.lightOn ? 1 : 0) - this.fade) * (1 - Math.exp(-dt * 3)); this.harbour.visible = this.fade > 0.01; this.harbour.children.forEach((c) => { const m = (c as THREE.Mesh).material as THREE.ShaderMaterial & THREE.SpriteMaterial; if (m.uniforms) m.uniforms.a.value = 0.34 * this.fade; else m.opacity = this.fade; }); this.panelLamp.color.setHex(this.lightOn ? 0xff3b1f : 0x58ff7a);
     this.beams[0].rotation.y = t * 0.9; this.beams[1].rotation.y = -t * 0.45; for (const g of this.glows) if (g.i < 0) g.s.material.opacity = Math.sin(t * 2.2) > 0.2 ? 1 : 0.08;
-    // only the three nearest lamps really light the scene
+    // only the nearest lamps really light the scene
     const near = lamps.map((l, i) => ({ l, i, d: Math.hypot(l.x - eye.x, l.z - eye.z) - l.range * 0.4 })).sort((a, b) => a.d - b.d);
-    if (this.main !== near[0].i) { const old = near.findIndex((n) => n.i === this.main); if (old > 0 && near[0].d > near[old].d - 1.5) near.unshift(...near.splice(old, 1)); else this.main = near[0].i; } // do not flicker between two lamps
+    if (this.main !== near[0].i) { const old = near.findIndex((n) => n.i === this.main); if (old > 0 && near[0].d > near[old].d - 1.5) near.unshift(...near.splice(old, 1)); else { this.main = near[0].i; this.lights[0].shadow.needsUpdate = true; } } // do not flicker between two lamps
     this.lights.forEach((p, k) => { const { l, i, d } = near[k]; p.position.set(l.x, l.y - 0.1, l.z); p.color.setHex(l.color); p.distance = l.range; const seen = d < 0 || k === 0 || sees(eye.x, eye.y, eye.z, l.x, l.y - 0.15, l.z) ? 1 : 0; this.reach[k] += (seen - this.reach[k]) * (1 - Math.exp(-dt * 7)); p.intensity = this.reach[k] * l.power * Math.min(1, Math.max(0, (38 - d) / 8)) * (i === 2 && !this.lightOn ? 0.55 + 0.45 * Math.sin(t * 23) * Math.sin(t * 7.1) : 1); });
-    if (tick % 2 === 0) { const q = 60 / 2048 * 8, x = Math.round(eye.x / q) * q, z = Math.round(eye.z / q) * q; this.sun.target.position.set(x, 0, z); this.sun.position.copy(SUN).multiplyScalar(62).add(this.sun.target.position); this.sun.shadow.needsUpdate = true; } else if (tick % 4 === 1 || tick < 8) this.lights[0].shadow.needsUpdate = near[0].d < 12 || tick < 8;
+    if (tick % 2 === 0) { const q = 60 / 2048 * 8, x = Math.round(eye.x / q) * q, z = Math.round(eye.z / q) * q; this.sun.target.position.set(x, 0, z); this.sun.position.copy(SUN).multiplyScalar(62).add(this.sun.target.position); this.sun.shadow.needsUpdate = true; } else if (tick % 6 === 1 || tick < 8) this.lights[0].shadow.needsUpdate = near[0].d < 12 || tick < 8;
     return true;
   }
 }

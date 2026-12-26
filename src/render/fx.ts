@@ -1,5 +1,6 @@
 /** Short-lived things: dust and sparks, bullet holes, tracers, casings and the light of a shot. All pooled. */
 import * as THREE from 'three';
+import { one } from './soldiers.ts';
 import { ammo, loot } from '../sim/map.ts';
 import { glow, type Load } from './world.ts';
 const N = 420, HOLES = 90, LINES = 14, BRASS = 24;
@@ -20,7 +21,7 @@ export class Fx {
   }
   private boxes: THREE.Object3D[] = [];
   /** Ammunition boxes, each with a small glint so they are found at dusk. */
-  async build(load: Load) { const m = (await load('ammo_box')).scene, bb = new THREE.Box3().setFromObject(m), k = 0.34 / Math.max(...bb.getSize(new THREE.Vector3()).toArray()); ammo.forEach(([x, y, z], i) => { const g = new THREE.Group(), b = m.clone(); b.scale.multiplyScalar(k); b.position.y = -bb.min.y * k; g.add(b); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mat.uniforms.map.value, color: 0xffc27a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); s.scale.setScalar(0.7); s.position.y = 0.2; g.add(s); g.position.set(x, y, z); g.rotation.y = i * 1.3; g.traverse((o) => { o.castShadow = true; }); this.group.add(g); this.boxes.push(g); }); }
+  async build(load: Load) { const m = (await load('ammo_box')).scene, bb = new THREE.Box3().setFromObject(m), k = 0.34 / Math.max(...bb.getSize(new THREE.Vector3()).toArray()); const whole = one(m); ammo.forEach(([x, y, z], i) => { const g = new THREE.Group(), b = whole.clone(); b.scale.multiplyScalar(k); b.position.y = -bb.min.y * k; g.add(b); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mat.uniforms.map.value, color: 0xffc27a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); s.scale.setScalar(0.7); s.position.y = 0.2; g.add(s); g.position.set(x, y, z); g.rotation.y = i * 1.3; g.traverse((o) => { o.castShadow = true; }); this.group.add(g); this.boxes.push(g); }); }
   private guns = new Map<string, THREE.Object3D>();
   /** Guns lying about, on their side, with a brighter glint than the ammunition. */
   async arms(load: Load) { for (const l of loot) { const m = (await load(l.gun)).scene, g = new THREE.Group(), k = l.gun === 'warden' ? 0.5 : 1; m.traverse((o) => { o.castShadow = true; }); m.scale.setScalar(k); m.rotation.set(l.gun === 'warden' ? 0 : Math.PI / 2, 0, l.gun === 'warden' ? Math.PI / 2 : 0); const box = new THREE.Box3().setFromObject(m, true), c = box.getCenter(new THREE.Vector3()); m.position.set(-c.x, -box.min.y, -c.z); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mat.uniforms.map.value, color: 0xffe0b0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6 })); s.scale.setScalar(1.3); s.position.y = 0.2; g.add(m, s); g.position.set(l.x, l.y, l.z); g.rotation.y = l.turn; this.group.add(g); this.guns.set(l.gun, g); } }
