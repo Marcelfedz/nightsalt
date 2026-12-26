@@ -1,5 +1,7 @@
 /** Everything on top of the picture: title, pause, radio, objective, marker, prompts and the end card. */
 import type { Event, Game } from './sim/game.ts';
+import { slug } from './sim/mission.ts';
+import { SPOKEN } from './sim/spoken.ts';
 import { GUNS, SLOTS, type GunId } from './sim/weapon.ts';
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 export interface Settings { look: number; volume: number; invert: boolean; air: boolean; best: number }
@@ -19,7 +21,7 @@ export class Ui {
   private flash(e: HTMLElement, s: number) { e.classList.add('on'); clearTimeout(this.timers.get(e)); this.timers.set(e, window.setTimeout(() => e.classList.remove('on'), s * 1000)); }
   clear() { for (const e of [this.radio, this.goal, this.note]) e.classList.remove('on'); }
   tell(e: Event) {
-    if (e.t === 'radio') { this.radio.dataset.who = e.line[0]; this.radio.querySelector('b')!.textContent = e.line[0]; this.radio.querySelector('span')!.textContent = e.line[1]; this.flash(this.radio, e.line[2]); }
+    if (e.t === 'radio') { this.radio.dataset.who = e.line[0]; this.radio.querySelector('b')!.textContent = e.line[0]; this.radio.querySelector('span')!.textContent = e.line[1]; this.flash(this.radio, (SPOKEN[slug(e.line[1])] ?? e.line[2]) + 0.25); }
     if (e.t === 'goal') { this.goal.textContent = e.text; this.flash(this.goal, 7); } if (e.t === 'checkpoint') { this.note.textContent = 'Checkpoint'; this.flash(this.note, 1.8); } if (e.t === 'pickup' && e.n) { this.note.textContent = 'Ammunition'; this.flash(this.note, 1.4); }
   }
   private slots: HTMLElement[] = []; private seen = '';
