@@ -6,17 +6,18 @@
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import * as dsp from './dsp.mjs';
-import { atGate, ending, slug, spotted, stages } from '../src/sim/mission.ts';
+import { atGate, ending, silence, slug, spotted, stages } from '../src/sim/mission.ts';
 const KEY = process.env.ELEVENLABS_API_KEY, OUT = 'public/assets/voice/', RAW = '.cache/voice/', API = 'https://api.elevenlabs.io/v1/'; mkdirSync(OUT, { recursive: true }); mkdirSync(RAW, { recursive: true });
 const VOICE = { Keeper: 'JBFqnCBsd6RMkjVDRZzb', Mara: 'EXAVITQu4vr4xnSDxMaL', a: 'N2lVS1w4EtoT3dr4eOWO', b: 'SOYHLrjzK2X1ezoPC6cr', c: 'pNInz6obpgDQGcFmaJgB' };
 /** How each line is acted. Keeper is warm and patient, and only slips once. */
-const ACT = { 'nobody-sails-tonight': '[hesitates, then flat]', 'all-of-them-mara': '[soft, final]', 'they-ve-seen-you-get-behind-the-salt': '[urgent]', 'and-for-anyone-at-sea': '[doubtful]', 'you-want-them-all-out': '[suspicious]', 'who-is-this': '[wary, whispering]', 'hard-to-miss': '[dry]', 'light-s-out': '[breathing hard]' };
-const jobs = [...stages.flatMap((s) => s.say), ...ending, ...spotted, ...atGate].map(([who, text]) => ({ id: slug(text), who, text, act: ACT[slug(text)] ?? (who === 'Keeper' ? '[warm, calm, over a radio]' : '[low voice]') }));
+const ACT = { 'nobody-sails-tonight': '[hesitates, then flat]', 'all-of-them-mara': '[soft, final]', 'they-ve-seen-you-get-behind-the-salt': '[urgent]', 'and-for-anyone-at-sea': '[doubtful]', 'you-want-them-all-out': '[suspicious]', 'mara-mara-answer-me': '[worried, over a radio]', 'talk-to-me-mara-please': '[pleading, over a radio]', 'no-not-here-not-yet': '[quiet, bitter, over a radio]', 'who-is-this': '[wary, whispering]', 'hard-to-miss': '[dry]', 'light-s-out': '[breathing hard]' };
+const jobs = [...stages.flatMap((s) => s.say), ...ending, ...spotted, ...atGate, ...silence].map(([who, text]) => ({ id: slug(text), who, text, act: ACT[slug(text)] ?? (who === 'Keeper' ? '[warm, calm, over a radio]' : '[low voice]') }));
 const BARKS = { spotted1: ['Contact! She\u2019s right there!', '[shouting]'], spotted2: ['I see her! Open fire!', '[shouting]'], heard1: ['What was that?', '[tense]'], heard2: ['Hold on. I heard something.', '[tense, low]'], lost1: ['I lost her. Keep looking.', '[frustrated]'], reload1: ['Reloading! Cover me!', '[shouting]'], push1: ['Moving up!', '[shouting]'], down1: ['Man down! Man down!', '[shouting, alarmed]'] };
 for (const v of ['a', 'b', 'c']) for (const [k, [text, act]] of Object.entries(BARKS)) jobs.push({ id: `${v}_${k}`, who: v, text, act });
 const EFFECTS = {
   sea: ['calm sea at dusk, small waves lapping on a sandy shore, light wind, a few distant seagulls, one far buoy bell, no music, seamless ambience', 22, 0.35, true], pumps: ['inside an old pump house, two large industrial water pumps humming steadily, faint dripping water, seamless ambience', 14, 0.4, true],
   horn: ['a single deep lighthouse foghorn far away across the water, long echo', 6, 0.5], gate: ['heavy steel sliding gate opening slowly, metal grinding on rails, ends with a loud clang', 4.5, 0.5], breaker: ['heavy industrial breaker switch pulled down, loud clunk, electric hum dies away', 2.5, 0.5], crank: ['one turn of a rusty hand crank, metal ratchet clicks and creaks', 1, 0.5], fall: ['a soldier in heavy gear collapses on gravel, body fall and equipment clatter, no voice', 1.4, 0.5],
+  gundrop: ['a pistol dropped on wet gravel, metal clatter, one bounce, close, dry', 1, 0.5], lastbreath: ['a wounded female soldier exhales her last weak breath, very close, dry, no music', 2.2, 0.5], ringing: ['tinnitus after an explosion, high pitched ringing in the ears fading out, muffled, no music', 5, 0.5],
   hurt1: ['a short female grunt of pain, soldier hit, close, dry, no music', 0.7, 0.5], hurt2: ['a short sharp female gasp of pain, close, dry, no music', 0.7, 0.5], hurt3: ['a female soldier groans in pain through her teeth, short, close, dry', 0.8, 0.5], breath: ['a female soldier breathing heavily, exhausted and wounded, close, dry, no music', 4, 0.5, true],
 };
 async function call(path, body, to) {

@@ -38,6 +38,8 @@ export class Hands {
   }
   shot(id: GunId) { this.fire = 1; this.backV += id === 'longshore' ? 12 : id === 'kestrel' ? 7.5 : 4.4; }
   rack() { this.racked = 0; }
+  /** 0 holds the gun, 1 has let go of it. */
+  gone = 0;
   landed(p: number) { this.land = p; }
   /** A side view of every gun, cut out, for the inventory. */
   portraits(renderer: THREE.WebGLRenderer) {
@@ -51,7 +53,7 @@ export class Hands {
   light(sky: number, sun: number, dt: number) { const k = 1 - Math.exp(-dt * 6); this.lit.sky += (sky - this.lit.sky) * k; this.lit.sun += (sun - this.lit.sun) * k; this.scene.environmentIntensity = 0.08 + 0.62 * this.lit.sky; this.fill.intensity = 0.1 + 0.4 * this.lit.sky; this.key.intensity = 2.2 * this.lit.sun; }
   update(game: Game, dt: number) {
     const p = game.player, w = game.weapon, r = this.rigs[w.now], H = r.hold, C = H.carry, low = 1 - ease(p.aim), v = Math.hypot(p.vx, p.vz), damp = (k: number) => 1 - Math.exp(-k * dt), aim = ease(p.aim); for (const id of SLOTS) this.rigs[id].gun.visible = id === w.now; for (const n of ['arms', 'rifle_arms'] as const) { const t = this.hands[n].tilt; t.visible = H.hands === n; if (t.visible) t.scale.setScalar(H.grip); }
-    this.scoped = w.now === 'longshore' && p.aim > 0.92; this.rig.visible = !this.scoped;
+    this.scoped = w.now === 'longshore' && p.aim > 0.92 && !this.gone; this.rig.visible = !this.scoped && this.gone < 0.99;
     const dy = Math.atan2(Math.sin(p.yaw - this.last.yaw), Math.cos(p.yaw - this.last.yaw)), dp = p.pitch - this.last.pitch; this.last = { yaw: p.yaw, pitch: p.pitch };
     this.sway.x += (THREE.MathUtils.clamp(dy / dt * 0.012, -0.05, 0.05) - this.sway.x) * damp(10); this.sway.y += (THREE.MathUtils.clamp(dp / dt * 0.012, -0.05, 0.05) - this.sway.y) * damp(10);
     this.pace += (((p.ground && p.slide <= 0 ? v : 0) / SPRINT) - this.pace) * damp(8); this.run += ((p.sprinting && v > 4.5 ? 1 : 0) - this.run) * damp(9); this.bob += dt * (5 + v * 1.15);
@@ -60,7 +62,7 @@ export class Hands {
     const t = w.reload > 0 ? 1 - w.reload / w.reloadFrom : 1, down = bump(t, 0, 0.18, 0.78, 1), s = Math.sin(this.bob), c = Math.cos(this.bob * 2), b = this.pace * (1 - 0.88 * aim), idle = Math.sin(game.time * 1.6) * 0.0016 * (1 - 0.7 * aim), away2 = w.swap > 0 ? ease(1 - Math.abs(w.swap / SWAP * 2 - 1)) : 0, bolt = bump(this.racked, 0, 0.14, 0.24, 0.45);
     // hip: low and to the right; aimed: the sights on the centre line; running: tucked in; reloading: tilted to show the grip; changing: out of the picture
     const L = (k: number) => H.hip[k] + (H.sight[k] - H.hip[k]) * aim;
-    this.rig.position.set(L(0) + s * 0.014 * b - this.sway.x * 0.35 + this.run * -0.03 + down * -0.02, L(1) - Math.abs(c) * 0.011 * b + idle - this.dip * 0.05 - this.run * 0.055 + down * 0.035 - (p.slide > 0 ? 0.02 : 0) - away2 * 0.42, L(2) + this.back * 0.42 + this.run * 0.06);
+    this.rig.position.set(L(0) + s * 0.014 * b - this.sway.x * 0.35 + this.run * -0.03 + down * -0.02, L(1) - Math.abs(c) * 0.011 * b + idle - this.dip * 0.05 - this.run * 0.055 + down * 0.035 - (p.slide > 0 ? 0.02 : 0) - away2 * 0.42 - this.gone * 0.6, L(2) + this.back * 0.42 + this.run * 0.06);
     this.rig.rotation.set(C[0] * low + this.back * (1.25 - 0.65 * aim) * (H.hands === 'arms' ? 1 : 0.6) + this.sway.y * 0.9 - this.run * 0.42 + down * 0.22 - away2 * 0.7 + bolt * 0.05, C[1] * low + this.sway.x * 1.1 + this.run * 0.5 + down * 0.16, C[2] * low - this.sway.x * 0.8 + s * 0.02 * b - down * (H.hands === 'arms' ? 0.42 : 0.3) - bolt * 0.12 - (p.slide > 0 ? 0.12 : 0));
     // slide or bolt, hammer; on an empty pistol the slide stays back
     const late = 1 - ease((t - 0.86) / 0.04), open = w.now === 'kestrel' ? (!w.mag && w.reload <= 0 ? 1 : w.reload > 0 && !w.mag ? late : 0) : w.reload > 0 && !w.mag ? bump(t, 0.78, 0.83, 0.86, 0.9) : 0, k = Math.max(open, w.now === 'longshore' ? bolt : w.now === 'kestrel' ? this.fire : 0);
