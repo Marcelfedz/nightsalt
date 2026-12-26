@@ -8,7 +8,7 @@ export const store = () => { try { localStorage.setItem(KEY, JSON.stringify(sett
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export type Screen = 'title' | 'game' | 'pause' | 'down' | 'end';
 export class Ui {
-  screen: Screen = 'title'; private radio = $('#radio'); private goal = $('#goal'); private mark = $('#mark'); private prompt = $('#prompt'); private note = $('#note'); private timers = new Map<HTMLElement, number>();
+  screen: Screen = 'title'; private radio = $('#radio'); private goal = $('#goal'); private mark = $('#mark'); private prompt = $('#prompt'); private note = $('#note'); private health = $('#health'); private hp = -1; private timers = new Map<HTMLElement, number>();
   constructor(act: { play: () => void; resume: () => void; again: () => void; volume: () => void }) {
     $('#go').addEventListener('click', act.play); $('#resume').addEventListener('click', act.resume); $('#restart').addEventListener('click', act.again); $('#replay').addEventListener('click', act.again); $('#rise').addEventListener('click', act.resume);
     const look = $<HTMLInputElement>('#look'), volume = $<HTMLInputElement>('#volume'), invert = $<HTMLInputElement>('#invert'); look.value = String(settings.look); volume.value = String(settings.volume); invert.checked = settings.invert;
@@ -23,6 +23,8 @@ export class Ui {
   }
   /** `at` is the objective on screen: 0..1 from the left and top, `front` false when it is behind. */
   update(game: Game, at: { x: number; y: number; front: boolean; far: number } | null) {
+    // health: the pale part behind the bar stays a moment, so a hit shows how much it took
+    const p = game.player, hp = Math.ceil(p.hp); if (hp !== this.hp) { this.hp = hp; this.health.style.setProperty('--hp', String(p.hp / 100)); this.health.firstElementChild!.textContent = String(hp); this.health.ariaValueNow = String(hp); this.health.classList.toggle('low', hp <= 35); } this.health.classList.toggle('healing', hp < 100 && hp > 0 && game.time - p.hurtAt > 4.5);
     const o = game.objective, use = !!o?.hold && game.canUse && game.player.hp > 0; this.prompt.hidden = !use; if (use) { this.prompt.querySelector('span')!.textContent = o!.hold!.text; this.prompt.style.setProperty('--k', String(Math.min(1, game.hold / o!.hold!.seconds))); }
     this.mark.hidden = !at || use; if (at) { let { x, y } = at; if (!at.front) { x = x < 0.5 ? 0.96 : 0.04; y = 0.55; } this.mark.style.translate = `${Math.max(0.04, Math.min(0.96, x)) * innerWidth}px ${Math.max(0.1, Math.min(0.82, y)) * innerHeight}px`; const t = `${Math.round(at.far)} m`; if (this.mark.dataset.t !== t) { this.mark.dataset.t = t; this.mark.querySelector('span')!.textContent = t; } }
   }
