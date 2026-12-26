@@ -26,7 +26,7 @@ export class Hands {
     const dy = Math.atan2(Math.sin(p.yaw - this.last.yaw), Math.cos(p.yaw - this.last.yaw)), dp = p.pitch - this.last.pitch; this.last = { yaw: p.yaw, pitch: p.pitch };
     this.sway.x += (THREE.MathUtils.clamp(dy / dt * 0.012, -0.05, 0.05) - this.sway.x) * damp(10); this.sway.y += (THREE.MathUtils.clamp(dp / dt * 0.012, -0.05, 0.05) - this.sway.y) * damp(10);
     this.pace += (((p.ground && p.slide <= 0 ? v : 0) / SPRINT) - this.pace) * damp(8); this.run += ((p.sprinting && v > 4.5 ? 1 : 0) - this.run) * damp(9); this.bob += dt * (5 + v * 1.15);
-    this.backV += (-this.back * 330 - this.backV * 25) * dt; this.back += this.backV * dt; this.fire = Math.max(0, this.fire - dt * 11); this.land *= Math.exp(-dt * 9); this.dip += (this.land - this.dip) * damp(22);
+    for (let n = Math.ceil(dt * 120), h = dt / n; n > 0; n--) { this.backV += (-this.back * 330 - this.backV * 25) * h; this.back += this.backV * h; } /* small steps: a spring blows up on a slow frame */ this.fire = Math.max(0, this.fire - dt * 11); this.land *= Math.exp(-dt * 9); this.dip += (this.land - this.dip) * damp(22);
     const t = w.reload > 0 ? 1 - w.reload / w.reloadFrom : 1, down = bump(t, 0, 0.18, 0.78, 1), s = Math.sin(this.bob), c = Math.cos(this.bob * 2), b = this.pace * (1 - 0.88 * aim), idle = Math.sin(game.time * 1.6) * 0.0016 * (1 - 0.7 * aim);
     // hip: low and to the right; aimed: the sights on the centre line; running: tucked in; reloading: tilted to show the grip
     const hip = [0.135, -0.31, -0.52], sight = [0.002, -0.213, -0.56], L = (k: number) => hip[k] + (sight[k] - hip[k]) * aim;

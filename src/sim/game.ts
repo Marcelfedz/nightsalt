@@ -1,15 +1,21 @@
 /** The whole game without pictures or sound: one step is 1/60 s, everything that happens is reported as events. */
-import { guards as specs, START, type Box, type GuardSpec } from './map.ts';
-import { ray } from './space.ts';
+import { ammo, guards as specs, START, type Box, type GuardSpec } from './map.ts';
+import { atGate, ending, spotted, stages, YARD, type Line } from './mission.ts';
+import { ray, setGone } from './space.ts';
 import { eye, newPlayer, walk, type Input, type Player, type Step } from './player.ts';
 import { hitGuard, Squad, type Guard, type GuardEvent } from './guard.ts';
 import { forward, kick, KESTREL, newWeapon, spread, weaponStep, type Weapon } from './weapon.ts';
 export type V3 = [number, number, number];
 export type Event = (Step & { t: 'move' }) | { t: 'shot'; from: V3; to: V3; normal: V3; box: Box | null; hit: 'wall' | 'ground' | 'air' | 'guard' } | { t: 'dry' | 'reload' | 'loaded' } | GuardEvent
+  | { t: 'radio'; line: Line } | { t: 'goal'; text: string } | { t: 'lightOut' | 'checkpoint' | 'gate' | 'won' | 'back' | 'crank' } | { t: 'pickup'; n: number }
   | { t: 'guardHit'; id: string; head: boolean; dead: boolean } | { t: 'hurt'; x: number; z: number } | { t: 'fallen' };
+/** Rounds she can carry besides the magazine. */
+const FULL = 80;
 export class Game {
-  player: Player; weapon: Weapon = newWeapon(); squad: Squad; time = 0; events: Event[] = []; stats = { shots: 0, hits: 0, heads: 0, kills: 0 }; private seed: number;
-  constructor(at = START, seed = 7, guards: GuardSpec[] = specs.filter((g) => !g.wave)) { this.player = newPlayer(at); this.seed = seed; this.squad = new Squad(guards); }
+  player: Player; weapon: Weapon = newWeapon(); squad: Squad; time = 0; events: Event[] = []; stats = { shots: 0, hits: 0, heads: 0, kills: 0, falls: 0, seen: 0 }; private seed: number;
+  stage = 0; hold = 0; won = false; story: boolean; taken = new Set<number>(); searched = new Set<string>(); private quietUntil = 0; private lines: Line[] = []; private lineEnd = 1.2; private saidSpotted = false; private saidGate = false; private save = { stage: 0, from: START as { x: number; z: number; yaw: number }, dead: [] as string[], mag: KESTREL.mag, reserve: 40, taken: [] as number[], searched: [] as string[] };
+  /** Without a list of guards this is the real mission; with one, a sandbox for tests. */
+  constructor(at = START, seed = 7, guards?: GuardSpec[]) { this.player = newPlayer(at); this.seed = seed; this.story = !guards; this.squad = new Squad(guards ?? specs.filter((g) => !g.wave)); setGone([]); if (this.story) { this.lines = [...stages[0].say]; this.say({ t: 'goal', text: stages[0].goal }); } }
   rnd = () => { let t = (this.seed += 0x6d2b79f5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   private say = (e: Event) => { this.events.push(e); };
   take() { const e = this.events; this.events = []; return e; }
@@ -20,7 +26,32 @@ export class Game {
       const w = weaponStep(this.weapon, p, i, dt); if (w === 'shot') this.shoot(); else if (w) this.say({ t: w });
       if (this.time - p.hurtAt > 4.5 && p.hp < 100) p.hp = Math.min(100, p.hp + 32 * dt); // out of danger, she catches her breath
     }
-    this.squad.step(p, this.time, dt, this.rnd, this.say, (damage, from) => { if (p.hp <= 0) return; p.hp -= damage; p.hurtAt = this.time; this.say({ t: 'hurt', x: from.x, z: from.z }); if (p.hp <= 0) { p.hp = 0; this.say({ t: 'fallen' }); } });
+    if (this.story) this.mission(i, dt);
+    this.squad.step(p, this.time, dt, this.rnd, this.say, (damage, from) => { if (p.hp <= 0 || this.won) return; p.hp -= damage; p.hurtAt = this.time; this.say({ t: 'hurt', x: from.x, z: from.z }); if (p.hp <= 0) { p.hp = 0; this.stats.falls++; this.say({ t: 'fallen' }); } });
+  }
+  get objective() { return this.won ? null : stages[this.stage]; }
+  /** Close enough to the thing that has to be used, and looking roughly at it. */
+  get canUse() { const s = this.objective, p = this.player; if (!s?.hold || Math.hypot(s.at.x - p.x, s.at.z - p.z) > s.hold.reach) return false; const [fx, , fz] = forward(p.yaw, 0), d = Math.hypot(s.at.x - p.x, s.at.z - p.z) || 1; return ((s.at.x - p.x) * fx + (s.at.z - p.z) * fz) / d > 0.35 || d < 0.6; }
+  private checkpoint(from: { x: number; z: number; yaw: number }) { this.save = { stage: this.stage, from, dead: this.squad.guards.filter((g) => g.mood === 'dead').map((g) => g.id), mag: KESTREL.mag, reserve: Math.max(40, this.weapon.reserve), taken: [...this.taken], searched: [...this.searched] }; this.say({ t: 'checkpoint' }); }
+  private next() { this.stage++; this.hold = 0; const s = stages[this.stage]; this.lines = [...s.say]; this.lineEnd = Math.min(this.lineEnd, this.time + 0.4); this.say({ t: 'goal', text: s.goal }); this.checkpoint(s.from); }
+  /** Back to the last checkpoint: whoever was down then stays down, the rest are on patrol again. */
+  retry() {
+    const s = this.save; this.player = newPlayer(s.from); this.weapon = newWeapon(s.mag, s.reserve); this.stage = s.stage; this.hold = 0; this.taken = new Set(s.taken); this.searched = new Set(s.searched); this.lines = []; this.lineEnd = this.time;
+    this.squad = new Squad(specs.filter((g) => (!g.wave || s.stage > 1) && !s.dead.includes(g.id))); setGone(s.stage > 1 ? ['backdoor'] : []); this.events = []; this.say({ t: 'back' }); this.say({ t: 'goal', text: stages[s.stage].goal });
+  }
+  private mission(i: Input, dt: number) {
+    const p = this.player; if (this.lines.length && this.time >= this.lineEnd && p.hp > 0) { const l = this.lines.shift()!; this.lineEnd = this.time + l[2] + 0.35; this.say({ t: 'radio', line: l }); }
+    if (this.won || p.hp <= 0) return; const s = stages[this.stage];
+    if (this.weapon.mag + this.weapon.reserve < 6 && this.taken.size) { this.taken.clear(); this.say({ t: 'pickup', n: 0 }); } // never stranded without a round: the boxes fill up again
+    ammo.forEach(([x, y, z], k) => { if (!this.taken.has(k) && this.weapon.reserve < FULL && Math.hypot(p.x - x, p.z - z) < 1.5 && Math.abs(p.y - y) < 1.6) { this.taken.add(k); this.weapon.reserve += 20; this.say({ t: 'pickup', n: 20 }); } });
+    for (const g of this.squad.guards) if (g.mood === 'dead' && this.time - g.died > 0.8 && !this.searched.has(g.id) && this.weapon.reserve < FULL && Math.hypot(p.x - g.x, p.z - g.z) < 1.2) { this.searched.add(g.id); this.weapon.reserve += 8; this.say({ t: 'pickup', n: 8 }); }
+    if (this.squad.fighting) { if (!this.quietUntil) { this.stats.seen++; if (!this.saidSpotted && this.stage === 0) { this.saidSpotted = true; this.lines = [...spotted, ...this.lines.filter((l) => l[0] === 'Keeper' && l[1].startsWith('Halden'))]; } } this.quietUntil = this.time + 1; } else if (this.time > this.quietUntil) this.quietUntil = 0;
+    if (this.stage === 0 && p.z < 8.6 && p.z > -5 && p.x > -14 && p.x < 10) return this.next();
+    if (this.stage === 2) { for (const c of YARD) if (p.z < c.z && c.from.z < this.save.from.z && !this.squad.fighting) this.checkpoint(c.from); if (!this.saidGate && p.z < -58) { this.saidGate = true; this.lines.push(...atGate); } }
+    if (!s.hold) return; if (i.use && this.canUse) { const was = this.hold; this.hold += dt; if (this.stage === 2 && Math.floor(was * 2.5) !== Math.floor(this.hold * 2.5)) { this.say({ t: 'crank' }); this.squad.noise(p.x, p.z, 34, this.time, this.rnd, this.say); } } else if (this.stage !== 2) this.hold = 0;
+    if (this.hold < s.hold.seconds) return;
+    if (this.stage === 1) { this.say({ t: 'lightOut' }); setGone(['backdoor']); const more = new Squad(specs.filter((g) => g.wave === 'light')).guards; this.squad.guards.push(...more); this.next(); for (const g of more) { g.mood = 'look'; g.last = { x: 5.5, z: -9 }; g.until = this.time + 14; g.wait = 1.5 + this.rnd() * 2; } return; }
+    this.won = true; this.lines = [...ending]; this.lineEnd = this.time + 0.6; setGone(['backdoor', 'gate']); this.say({ t: 'gate' }); this.say({ t: 'won' });
   }
   private shoot() {
     const p = this.player, s = spread(this.weapon, p), a = this.rnd() * Math.PI * 2, r = Math.sqrt(this.rnd()) * s, d = forward(p.yaw + Math.cos(a) * r, p.pitch + Math.sin(a) * r), from: V3 = [p.x, eye(p), p.z];

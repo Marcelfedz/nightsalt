@@ -74,6 +74,10 @@ const floor = new Float32Array(GX * GZ), open = new Uint8Array(GX * GZ);
 const gx = (i: number) => BOUNDS.x0 + (i % GX + 0.5) * G, gz = (i: number) => BOUNDS.z0 + (Math.floor(i / GX) + 0.5) * G;
 export function fillGrid() {
   for (let i = 0; i < floor.length; i++) { const x = gx(i), z = gz(i); let f = floorAt(x, STEP, z, 0.05); if (!free(x, f, z, 0.38, 1.75)) { const up = floorAt(x, 0.95, z, 0.38); open[i] = up > f && free(x, up, z, 0.38, 1.75) ? 1 : 0; f = up; } else open[i] = 1; floor[i] = f; }
+  // keep only what can be walked to: the tops of crates and salt heaps are not places to start a route from
+  const seen = new Uint8Array(open.length), todo: number[] = []; for (const [x, z] of [[-3, 57], [0, 0], [0, -20]]) { const k = Math.floor((z - BOUNDS.z0) / G) * GX + Math.floor((x - BOUNDS.x0) / G); if (open[k] && !seen[k]) { seen[k] = 1; todo.push(k); } }
+  while (todo.length) { const k = todo.pop()!, i = k % GX; for (const m of [i > 0 ? k - 1 : -1, i < GX - 1 ? k + 1 : -1, k - GX, k + GX]) if (m >= 0 && m < open.length && open[m] && !seen[m] && Math.abs(floor[m] - floor[k]) <= STEP) { seen[m] = 1; todo.push(m); } }
+  open.set(seen);
 }
 fillGrid();
 const near = (x: number, z: number) => {

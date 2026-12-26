@@ -5,7 +5,7 @@
 export type Skin = 'concrete' | 'plaster' | 'iron' | 'planks' | 'rust' | 'stone' | 'container' | 'salt' | 'fence' | 'crate' | 'milcrate' | 'oldcrate' | 'barrel' | 'barrier' | 'pump' | 'panel' | 'tower' | 'gate' | 'none';
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number; skin: Skin; id?: string; tint?: number; /** the renderer skips it: another model covers it */ ghost?: boolean }
 export interface Zone { x: number; z: number; w: number; d: number }
-export interface GuardSpec { id: string; route: [number, number][]; wave?: 'light' | 'gate'; hp?: number }
+export interface GuardSpec { id: string; route: [number, number][]; wave?: 'light'; hp?: number }
 
 export const BOUNDS = { x0: -31, x1: 31, z0: -76, z1: 61 };
 export const START = { x: -3, z: 57, yaw: 0 };
@@ -78,8 +78,8 @@ export const guards: GuardSpec[] = [
   { id: 'pan-1', route: [[-1, 35], [-9, 35], [-10, 28], [-10, 35]] }, { id: 'pan-2', route: [[10, 24], [10, 35], [3, 35]] }, { id: 'pan-3', route: [[-8, 13], [6, 13]] },
   { id: 'house-1', route: [[-11, 4.5], [-2, 4.2], [-2, 7.4]] }, { id: 'house-2', route: [[4, -2], [6.6, 3.6]] },
   { id: 'yard-1', route: [[0, -16], [0, -33], [6, -33]] }, { id: 'yard-2', route: [[-17, -34], [-17, -16]] }, { id: 'ware-1', route: [[18.6, -28], [18.6, -44], [12, -44]] }, { id: 'ware-2', route: [[12, -50], [12, -56], [4, -50]] },
-  { id: 'light-1', route: [[0, -44]], wave: 'light' }, { id: 'light-2', route: [[-13, -41]], wave: 'light' }, { id: 'light-3', route: [[6.5, -42]], wave: 'light' },
-  { id: 'gate-1', route: [[1, -66]], wave: 'gate' }, { id: 'gate-2', route: [[-9, -66]], wave: 'gate' }, { id: 'gate-3', route: [[12, -66]], wave: 'gate' }, { id: 'gate-4', route: [[-24, -64]], wave: 'gate', hp: 160 },
+  { id: 'light-1', route: [[0, -44]], wave: 'light' }, { id: 'light-2', route: [[-13, -41]], wave: 'light' }, 
+  { id: 'gate-1', route: [[1, -66]] }, { id: 'gate-2', route: [[-9, -66]] }, { id: 'gate-3', route: [[12, -66]] }, { id: 'gate-4', route: [[-24, -64]], hp: 160 },
 ];
 export const ammo: [number, number, number][] = [[-10, 0.3, 39.5], [23, 0, 27], [-12.6, 1.1, 6.6], [8.9, 1.05, -3], [-1, 1.05, -26], [14.2, 1.15, -38], [-22, 2, -54.6], [0.8, 1.05, -59.6]];
 export const inPan = (x: number, z: number) => pans.some((p) => Math.abs(x - p.x) < p.w / 2 && Math.abs(z - p.z) < p.d / 2);
