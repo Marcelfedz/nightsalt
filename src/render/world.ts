@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { detail, NOISE, patch, Sky, swap } from './patch.ts';
+import { detail, NOISE, patch, Sky, softShadows, swap } from './patch.ts';
+import { sees } from '../sim/space.ts';
 import { boxes, lamps, mounds, pans, type Box, type Skin } from '../sim/map.ts';
 
 export const SUN = new THREE.Vector3(-0.66, 0.3, -0.72).normalize();
@@ -12,7 +13,7 @@ export type Load = (name: string) => Promise<GLTF>;
 let aniso = 4;
 function surface(id: string, more: THREE.MeshStandardMaterialParameters = {}, repeat = 1) {
   const t = (s: string, colour = false) => { const m = tex.load(`assets/tex/${id}_${s}.webp`); m.wrapS = m.wrapT = THREE.RepeatWrapping; m.repeat.setScalar(repeat); m.anisotropy = aniso; if (colour) m.colorSpace = THREE.SRGBColorSpace; return m; };
-  const arm = t('r'), m = new THREE.MeshStandardMaterial({ map: t('c', true), normalMap: t('n'), roughnessMap: arm, metalnessMap: arm, metalness: 1, vertexColors: true, ...more }); return patch(m, detail());
+  const arm = t('r'), m = new THREE.MeshStandardMaterial({ map: t('c', true), normalMap: t('n'), roughnessMap: arm, metalnessMap: arm, metalness: 1, vertexColors: true, shadowSide: THREE.FrontSide, ...more }); return patch(m, detail());
 }
 /** A box in the world with its texture laid out in metres, so neighbours line up. */
 function boxGeo(b: Pick<Box, 'x' | 'y' | 'z' | 'w' | 'h' | 'd'>, scale: number, tint = 0xffffff) {
@@ -44,7 +45,7 @@ function noiseTexture() { // tiling waves as a normal map, for the sea and the r
 export class World {
   scene = new THREE.Scene(); sun = new THREE.DirectionalLight(0xffb98f, 2.1); env!: THREE.Texture;
   private lights: THREE.PointLight[] = []; private time = { value: 0 }; private sea!: THREE.MeshStandardMaterial; private beams: THREE.Object3D[] = []; private harbour = new THREE.Group(); private doors = new Map<string, THREE.Object3D>(); private glows: { s: THREE.Sprite; i: number }[] = []; private panelLamp!: THREE.MeshBasicMaterial;
-  lightOn = true; sky = new Sky(); private fade = 1; private salt2!: { n: THREE.Texture; c: THREE.Texture };
+  lightOn = true; sky = new Sky(); private main = 0; private reach = [1, 1, 1]; private fade = 1; private salt2!: { n: THREE.Texture; c: THREE.Texture };
 
   async build(renderer: THREE.WebGLRenderer, load: Load) {
     aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); const s = this.scene;
@@ -53,8 +54,10 @@ export class World {
     // the glow of the picture sits at 47 degrees; turn it to where our sun is
     const turn = Math.atan2(SUN.x, SUN.z) - Math.atan2(0.683, 0.73); sky.colorSpace = THREE.SRGBColorSpace; s.background = sky; s.environment = this.env; s.backgroundRotation.y = s.environmentRotation.y = turn; s.backgroundIntensity = 0.8; s.environmentIntensity = 0.62;
     s.fog = new THREE.FogExp2(HAZE, 0.0062);
-    const c = this.sun.shadow.camera; this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(1536); c.left = c.bottom = -30; c.right = c.top = 30; c.near = 1; c.far = 130; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; s.add(this.sun, this.sun.target);
+    const c = this.sun.shadow.camera; this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(2048); c.left = c.bottom = -30; c.right = c.top = 30; c.near = 1; c.far = 130; this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03; softShadows(60, 129); s.add(this.sun, this.sun.target);
     for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.7); this.lights.push(l); s.add(l); }
+    // the lamp that lights the player casts shadows too, so a guard in the doorway throws his across the floor
+    const lamp = this.lights[0]; lamp.castShadow = true; lamp.shadow.mapSize.setScalar(512); lamp.shadow.camera.near = 0.15; lamp.shadow.bias = -0.004; lamp.shadow.normalBias = 0.03; lamp.shadow.radius = 3; lamp.shadow.needsUpdate = this.sun.shadow.needsUpdate = true; lamp.shadow.autoUpdate = this.sun.shadow.autoUpdate = false;
     this.ground(); this.boxes(); this.props(props); this.salt(); this.towers(); this.far(); this.lamps();
   }
   /** Once everything is in the scene: every lit material learns how much sky it sees. */
@@ -159,8 +162,9 @@ export class World {
     this.beams[0].rotation.y = t * 0.9; this.beams[1].rotation.y = -t * 0.45; for (const g of this.glows) if (g.i < 0) g.s.material.opacity = Math.sin(t * 2.2) > 0.2 ? 1 : 0.08;
     // only the three nearest lamps really light the scene
     const near = lamps.map((l, i) => ({ l, i, d: Math.hypot(l.x - eye.x, l.z - eye.z) - l.range * 0.4 })).sort((a, b) => a.d - b.d);
-    this.lights.forEach((p, k) => { const { l, i, d } = near[k]; p.position.set(l.x, l.y - 0.1, l.z); p.color.setHex(l.color); p.distance = l.range; p.intensity = l.power * Math.min(1, Math.max(0, (38 - d) / 8)) * (i === 2 && !this.lightOn ? 0.55 + 0.45 * Math.sin(t * 23) * Math.sin(t * 7.1) : 1); });
-    if (tick % 2 === 0) { const q = 60 / 1536 * 8, x = Math.round(eye.x / q) * q, z = Math.round(eye.z / q) * q; this.sun.target.position.set(x, 0, z); this.sun.position.copy(SUN).multiplyScalar(62).add(this.sun.target.position); return true; }
-    return false;
+    if (this.main !== near[0].i) { const old = near.findIndex((n) => n.i === this.main); if (old > 0 && near[0].d > near[old].d - 1.5) near.unshift(...near.splice(old, 1)); else this.main = near[0].i; } // do not flicker between two lamps
+    this.lights.forEach((p, k) => { const { l, i, d } = near[k]; p.position.set(l.x, l.y - 0.1, l.z); p.color.setHex(l.color); p.distance = l.range; const seen = d < 0 || k === 0 || sees(eye.x, eye.y, eye.z, l.x, l.y - 0.15, l.z) ? 1 : 0; this.reach[k] += (seen - this.reach[k]) * (1 - Math.exp(-dt * 7)); p.intensity = this.reach[k] * l.power * Math.min(1, Math.max(0, (38 - d) / 8)) * (i === 2 && !this.lightOn ? 0.55 + 0.45 * Math.sin(t * 23) * Math.sin(t * 7.1) : 1); });
+    if (tick % 2 === 0) { const q = 60 / 2048 * 8, x = Math.round(eye.x / q) * q, z = Math.round(eye.z / q) * q; this.sun.target.position.set(x, 0, z); this.sun.position.copy(SUN).multiplyScalar(62).add(this.sun.target.position); this.sun.shadow.needsUpdate = true; } else if (tick % 4 === 1 || tick < 8) this.lights[0].shadow.needsUpdate = near[0].d < 12 || tick < 8;
+    return true;
   }
 }

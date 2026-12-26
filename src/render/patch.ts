@@ -28,5 +28,19 @@ export class Sky {
   private raw(x: number, y: number, z: number) { const i = Math.floor((x - AO.x) / AO.cell), j = Math.floor(y / AO.cell), k = Math.floor((z - AO.z) / AO.cell); return i < 0 || j < 0 || k < 0 || i >= AO.nx || j >= AO.ny || k >= AO.nz ? 1 : this.data[(k * AO.ny + j) * AO.nx + i] / 255; }
   /** 0 in a closed room, 1 under the open sky. */
   at(x: number, y: number, z: number) { return Math.min(1, this.raw(x, y, z) / this.open); }
-  patch = (): Patch => ({ key: 'sky', run: (s) => { s.uniforms.skyMap = this.map; s.fragmentShader = swap(swap(s.fragmentShader, 'common', 'precision highp sampler3D; uniform sampler3D skyMap;'), 'aomap_fragment', `{ ${WHERE} vec3 q = (atW + upW * .33 - vec3(${AO.x.toFixed(3)}, 0., ${AO.z.toFixed(3)})) / vec3(${(AO.nx * AO.cell).toFixed(3)}, ${(AO.ny * AO.cell).toFixed(3)}, ${(AO.nz * AO.cell).toFixed(3)}); vec3 o = abs(q - .5); float sky = clamp(texture(skyMap, q).r / ${this.open.toFixed(3)}, 0., 1.); sky = mix(sky, 1., smoothstep(.485, .5, max(o.x, max(o.y, o.z)))); sky = .12 + .88 * pow(sky, 1.2); reflectedLight.indirectDiffuse *= sky; reflectedLight.indirectSpecular *= sky; }`); } });
+  patch = (): Patch => ({ key: 'sky', run: (s) => { s.uniforms.skyMap = this.map; s.fragmentShader = swap(swap(s.fragmentShader, 'common', 'precision highp sampler3D; uniform sampler3D skyMap;'), 'aomap_fragment', `{ ${WHERE} vec3 q = (atW + upW * .33 - vec3(${AO.x.toFixed(3)}, 0., ${AO.z.toFixed(3)})) / vec3(${(AO.nx * AO.cell).toFixed(3)}, ${(AO.ny * AO.cell).toFixed(3)}, ${(AO.nz * AO.cell).toFixed(3)}); vec3 o = abs(q - .5); o.y = q.y - .5; float sky = clamp(texture(skyMap, q).r / ${this.open.toFixed(3)}, 0., 1.); sky = mix(sky, 1., smoothstep(.485, .5, max(o.x, max(o.y, o.z)))); sky = .12 + .88 * pow(sky, 1.2); reflectedLight.indirectDiffuse *= sky; reflectedLight.indirectSpecular *= sky; }`); } });
+}
+
+/**
+ * Shadows that are sharp where they touch and blur with distance, like real ones. Four wide looks at the map find how far
+ * what casts the shadow is (each asks for a deeper gap), and eight more blur by that much. Replaces three's fixed blur.
+ */
+export function softShadows(metresPerMap: number, depth: number) {
+  const c = THREE.ShaderChunk.shadowmap_pars_fragment, from = c.indexOf('vec2 texelSize = vec2( 1.0 ) / shadowMapSize;'), to = c.indexOf(') * 0.2;', from) + 8; if (from < 0 || to < 8) throw new Error('the shadow code of three has changed');
+  THREE.ShaderChunk.shadowmap_pars_fragment = c.slice(0, from) + `
+    float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2, unit = 1. / ${metresPerMap.toFixed(1)}, gap = 0.;
+    for ( int i = 0; i < 4; i ++ ) { float g = float( i * i ) * .9 + .25; gap = max( gap, g * ( 1. - texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 4, phi ) * unit * ( .12 + g * .07 ), shadowCoord.z - g / ${depth.toFixed(1)} ) ) ) ); }
+    float blur = unit * clamp( .035 + gap * .075, .035, .6 ); shadow = 0.;
+    for ( int i = 0; i < 8; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 8, phi ) * blur, shadowCoord.z ) );
+    shadow *= .125;` + c.slice(to);
 }
