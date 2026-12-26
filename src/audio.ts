@@ -1,10 +1,11 @@
 /** Sound: recordings for shots and steps, everything else made on the spot with noise and tones. */
 import type { Event } from './sim/game.ts';
 import { settings } from './ui.ts';
+const VOICE = { kestrel: 'pistol', vesper: 'smg', warden: 'rifle', longshore: 'bolt' };
 type At = { x: number; y: number; z: number };
 export class Sound {
   private c: AudioContext | null = null; private out!: GainNode; private room!: ConvolverNode; private hush!: BiquadFilterNode; private clips = new Map<string, AudioBuffer>(); private raw = new Map<string, Promise<ArrayBuffer>>(); private noise!: AudioBuffer; private tension!: GainNode; private beat = 0; private heart = 0; private foot = 0; private meter!: AnalyserNode; private wet!: GainNode; private bed!: GainNode; private takes = new Map<string, number>(); played: Record<string, number> = {};
-  constructor() { for (const n of [...['pistol', 'smg'].flatMap((g) => [`${g}_1`, `${g}_2`, `${g}_3`, `${g}_far`]), 'pistol_out', 'pistol_in', 'pistol_rack', ...['sand', 'stone'].flatMap((s) => ['L1', 'R1', 'L2', 'R2'].map((k) => s + k))]) this.raw.set(n, fetch(`assets/snd/${n}.ogg`).then((r) => r.arrayBuffer())); }
+  constructor() { for (const n of [...['pistol', 'smg', 'rifle', 'bolt'].flatMap((g) => [`${g}_1`, `${g}_2`, `${g}_3`, `${g}_far`]), 'pistol_out', 'pistol_in', 'pistol_rack', 'rifle_out', 'rifle_in', 'rifle_rack', 'bolt_rack', ...['sand', 'stone'].flatMap((s) => ['L1', 'R1', 'L2', 'R2'].map((k) => s + k))]) this.raw.set(n, fetch(`assets/snd/${n}.ogg`).then((r) => r.arrayBuffer())); }
   /** Browsers only allow sound after a click. */
   async start() {
     if (this.c) { void this.c.resume(); return; } const c = this.c = new AudioContext(), rate = c.sampleRate; this.out = c.createGain(); this.volume(); const squash = c.createDynamicsCompressor(); squash.threshold.value = -5; squash.knee.value = 4; squash.ratio.value = 14; squash.attack.value = 0.001; squash.release.value = 0.12; this.hush = c.createBiquadFilter(); this.hush.type = 'lowpass'; this.hush.frequency.value = 20000; this.hush.connect(this.out).connect(squash).connect(this.meter = c.createAnalyser()).connect(c.destination); this.meter.fftSize = 2048;
@@ -32,10 +33,12 @@ export class Sound {
   tell(e: Event, me: At, surfaceAt: (x: number, y: number, z: number) => string) {
     if (!this.c) return;
     switch (e.t) {
-      case 'shot': this.bang('pistol', 0.95, null); break;
+      case 'shot': this.bang(VOICE[e.gun], e.gun === 'vesper' ? 0.7 : 0.95, null); break;
       case 'dry': this.click(0, 3000, 0.35); break;
       case 'reload': this.puff(700, 0.8, 0.16, 0.12); break; // cloth
-      case 'out': case 'in': case 'rack': this.clip(`pistol_${e.t}`, 0.75, null, 0.5); break;
+      case 'out': case 'in': case 'rack': this.clip(e.gun === 'longshore' && e.t === 'rack' ? 'bolt_rack' : `${e.gun === 'kestrel' ? 'pistol' : 'rifle'}_${e.t}`, 0.75, null, 0.5); break;
+      case 'swap': this.puff(620, 0.8, 0.14, 0.16); this.clip('pistol_out', 0.22, null, 0.2, 1.3); break;
+      case 'taken': this.clip('rifle_in', 0.6, null, 0.3); break;
       case 'move': if (e.kind === 'step') this.step(e.surface, 0.14 + e.power * 0.3, null); else if (e.kind === 'land') { this.step(e.surface, 0.6, null); this.tone(90, 0.12, 0.3 * e.power, null, 0, 'sine', 45); } else if (e.kind === 'slide') this.puff(1100, 0.7, 0.6, 0.35, null, 0, 'bandpass', 400); break;
       case 'guardStep': if (Math.hypot(e.x - me.x, e.z - me.z) < 22) this.step(surfaceAt(e.x, e.y, e.z), 0.5, e); break;
       case 'guardShot': { const at = { x: e.from[0], y: e.from[1], z: e.from[2] }, d = Math.hypot(at.x - me.x, at.z - me.z); if (d > 24) this.clip('smg_far', 0.8, at, 0.5, 1, 14); else this.bang('smg', 0.8, at, 10); if (!e.hit) { const [ax, , az] = e.from, dx = e.to[0] - ax, dz = e.to[2] - az, k = Math.max(0, Math.min(1, ((me.x - ax) * dx + (me.z - az) * dz) / (dx * dx + dz * dz || 1))), near = { x: ax + dx * k, y: 1.5, z: az + dz * k }; if (Math.hypot(near.x - me.x, near.z - me.z) < 2 && k < 1) this.puff(3600, 3, 0.09, 0.4, near, 0, 'bandpass', 1500); } break; }

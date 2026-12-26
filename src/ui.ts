@@ -1,5 +1,6 @@
 /** Everything on top of the picture: title, pause, radio, objective, marker, prompts and the end card. */
 import type { Event, Game } from './sim/game.ts';
+import { GUNS, SLOTS, type GunId } from './sim/weapon.ts';
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 export interface Settings { look: number; volume: number; invert: boolean; best: number }
 const KEY = 'nightsalt.v1'; export const settings: Settings = { look: 1, volume: 0.8, invert: false, best: 0 };
@@ -19,13 +20,20 @@ export class Ui {
   clear() { for (const e of [this.radio, this.goal, this.note]) e.classList.remove('on'); }
   tell(e: Event) {
     if (e.t === 'radio') { this.radio.dataset.who = e.line[0]; this.radio.querySelector('b')!.textContent = e.line[0]; this.radio.querySelector('span')!.textContent = e.line[1]; this.flash(this.radio, e.line[2]); }
-    if (e.t === 'goal') { this.goal.textContent = e.text; this.flash(this.goal, 7); } if (e.t === 'checkpoint') { this.note.textContent = 'Checkpoint'; this.flash(this.note, 1.8); } if (e.t === 'pickup' && e.n) { this.note.textContent = `+${e.n} rounds`; this.flash(this.note, 1.4); }
+    if (e.t === 'goal') { this.goal.textContent = e.text; this.flash(this.goal, 7); } if (e.t === 'checkpoint') { this.note.textContent = 'Checkpoint'; this.flash(this.note, 1.8); } if (e.t === 'pickup' && e.n) { this.note.textContent = 'Ammunition'; this.flash(this.note, 1.4); }
+  }
+  private slots: HTMLElement[] = []; private seen = '';
+  /** The bag: one place per gun, with its picture. */
+  bag(pictures: Record<GunId, string>) { $('#bag ol').innerHTML = SLOTS.map((id, n) => `<li><kbd>${n + 1}</kbd><img src="${pictures[id]}" alt=""><h3>${GUNS[id].name}</h3><p class="kind">${GUNS[id].kind}</p><dl>${([['Damage', GUNS[id].body / 115], ['Speed', Math.min(1, 0.1 / GUNS[id].gap)], ['Aim', 1 - GUNS[id].aimed / 0.0065]] as const).map(([k, v]) => `<div><dt>${k}</dt><dd style="--v:${Math.max(0.06, v).toFixed(2)}"></dd></div>`).join('')}</dl><p class="rounds"></p></li>`).join(''); this.slots = [...document.querySelectorAll<HTMLElement>('#bag li')]; $('#belt').innerHTML = SLOTS.map((id, n) => `<li><kbd>${n + 1}</kbd><img src="${pictures[id]}" alt="${GUNS[id].name}"></li>`).join(''); }
+  arms(game: Game, open: boolean) {
+    $('#bag').hidden = !open; const w = game.weapon, key = JSON.stringify([w.guns, w.next ?? w.now]); if (key === this.seen) return; this.seen = key; const belt = [...document.querySelectorAll<HTMLElement>('#belt li')];
+    SLOTS.forEach((id, n) => { const g = w.guns[id], on = (w.next ?? w.now) === id; for (const e of [this.slots[n], belt[n]]) { e.classList.toggle('none', !g); e.classList.toggle('on', on); } this.slots[n].querySelector('.rounds')!.textContent = g ? `${g.mag} loaded, ${g.reserve} spare` : 'Not found yet'; });
   }
   /** `at` is the objective on screen: 0..1 from the left and top, `front` false when it is behind. */
   update(game: Game, at: { x: number; y: number; front: boolean; far: number } | null) {
     // health: the pale part behind the bar stays a moment, so a hit shows how much it took
     const p = game.player, hp = Math.ceil(p.hp); if (hp !== this.hp) { this.hp = hp; this.health.style.setProperty('--hp', String(p.hp / 100)); this.health.firstElementChild!.textContent = String(hp); this.health.ariaValueNow = String(hp); this.health.classList.toggle('low', hp <= 35); } this.health.classList.toggle('healing', hp < 100 && hp > 0 && game.time - p.hurtAt > 4.5);
-    const o = game.objective, use = !!o?.hold && game.canUse && game.player.hp > 0; this.prompt.hidden = !use; if (use) { this.prompt.querySelector('span')!.textContent = o!.hold!.text; this.prompt.style.setProperty('--k', String(Math.min(1, game.hold / o!.hold!.seconds))); }
+    const o = game.objective, use = !!o?.hold && game.canUse && game.player.hp > 0, near = use ? null : game.nearGun; this.prompt.hidden = !use && !near; if (near) { this.prompt.querySelector('span')!.textContent = `Press E to take the ${GUNS[near.gun].name}`; this.prompt.style.setProperty('--k', '0'); } if (use) { this.prompt.querySelector('span')!.textContent = o!.hold!.text; this.prompt.style.setProperty('--k', String(Math.min(1, game.hold / o!.hold!.seconds))); }
     this.mark.hidden = !at || use; if (at) { let { x, y } = at; if (!at.front) { x = x < 0.5 ? 0.96 : 0.04; y = 0.55; } this.mark.style.translate = `${Math.max(0.04, Math.min(0.96, x)) * innerWidth}px ${Math.max(0.1, Math.min(0.82, y)) * innerHeight}px`; const t = `${Math.round(at.far)} m`; if (this.mark.dataset.t !== t) { this.mark.dataset.t = t; this.mark.querySelector('span')!.textContent = t; } }
   }
   end(game: Game) {

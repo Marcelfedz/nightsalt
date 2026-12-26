@@ -1,6 +1,6 @@
 /** Short-lived things: dust and sparks, bullet holes, tracers, casings and the light of a shot. All pooled. */
 import * as THREE from 'three';
-import { ammo } from '../sim/map.ts';
+import { ammo, loot } from '../sim/map.ts';
 import { glow, type Load } from './world.ts';
 const N = 420, HOLES = 90, LINES = 14, BRASS = 24;
 export class Fx {
@@ -21,6 +21,10 @@ export class Fx {
   private boxes: THREE.Object3D[] = [];
   /** Ammunition boxes, each with a small glint so they are found at dusk. */
   async build(load: Load) { const m = (await load('ammo_box')).scene, bb = new THREE.Box3().setFromObject(m), k = 0.34 / Math.max(...bb.getSize(new THREE.Vector3()).toArray()); ammo.forEach(([x, y, z], i) => { const g = new THREE.Group(), b = m.clone(); b.scale.multiplyScalar(k); b.position.y = -bb.min.y * k; g.add(b); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mat.uniforms.map.value, color: 0xffc27a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); s.scale.setScalar(0.7); s.position.y = 0.2; g.add(s); g.position.set(x, y, z); g.rotation.y = i * 1.3; g.traverse((o) => { o.castShadow = true; }); this.group.add(g); this.boxes.push(g); }); }
+  private guns = new Map<string, THREE.Object3D>();
+  /** Guns lying about, on their side, with a brighter glint than the ammunition. */
+  async arms(load: Load) { for (const l of loot) { const m = (await load(l.gun)).scene, g = new THREE.Group(), k = l.gun === 'warden' ? 0.5 : 1; m.traverse((o) => { o.castShadow = true; }); m.scale.setScalar(k); m.rotation.set(l.gun === 'warden' ? 0 : Math.PI / 2, 0, l.gun === 'warden' ? Math.PI / 2 : 0); const box = new THREE.Box3().setFromObject(m, true), c = box.getCenter(new THREE.Vector3()); m.position.set(-c.x, -box.min.y, -c.z); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mat.uniforms.map.value, color: 0xffe0b0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6 })); s.scale.setScalar(1.3); s.position.y = 0.2; g.add(m, s); g.position.set(l.x, l.y, l.z); g.rotation.y = l.turn; this.group.add(g); this.guns.set(l.gun, g); } }
+  loot(taken: Set<string>) { this.guns.forEach((g, id) => { g.visible = !taken.has(id); }); }
   ammo(taken: Set<number>) { this.boxes.forEach((b, i) => { b.visible = !taken.has(i); }); }
   puff(x: number, y: number, z: number, v: THREE.Vector3Like, o: { life: number; size: number; grow?: number; g?: number; c: [number, number, number, number] }) { const i = this.head; this.head = (i + 1) % N; Object.assign(this.p[i], { x, y, z, vx: v.x, vy: v.y, vz: v.z, t: 0, life: o.life, size: o.size, grow: o.grow ?? 0, g: o.g ?? 0 }); this.col.set(o.c, i * 4); this.alpha[i] = o.c[3]; }
   private alpha = new Float32Array(N);

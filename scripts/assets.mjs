@@ -64,8 +64,11 @@ if (!existsSync(OUT + 'soldier.glb') || force) {
   await d.transform(palette({ min: 2 }), join({ keepNamed: false })); // eleven plain materials become one
   await pack(d, OUT + 'soldier.glb');
 }
-if (!existsSync(OUT + 'smg.glb') || force) await pack(await io.read(await get(TIDE + 'models/djmaesen_smg45/smg45_weapon.glb', 'smg.glb')), OUT + 'smg.glb', { tex: 512, ratio: 0.3 });
+if (!existsSync(OUT + 'smg.glb') || force) await pack(await io.read(await get(TIDE + 'models/djmaesen_smg45/smg45_weapon.glb', 'smg.glb')), OUT + 'smg.glb', { tex: 1024, ratio: 0.6 });
 if (!existsSync(OUT + 'arms.glb') || force) await pack(await io.read(await get(TIDE + 'models/djmaesen_smg45/smg45_pistol_service_arms.glb', 'arms.glb')), OUT + 'arms.glb', { ratio: 0.8 });
+if (!existsSync(OUT + 'rifle_arms.glb') || force) await pack(await io.read(await get(TIDE + 'models/djmaesen_smg45/smg45_rifle_arms.glb', 'rifle_arms.glb')), OUT + 'rifle_arms.glb', { ratio: 0.8 });
+if (!existsSync(OUT + 'warden.glb') || force) { const d = await io.read(await get(TIDE + 'models/steel_tide_m4a1/steel_tide_m4a1.glb', 'm4.glb')); for (const n of d.getRoot().listNodes()) if (/^(SpareMagazine|Suppressor)/.test(n.getName())) n.dispose(); await pack(d, OUT + 'warden.glb'); }
+{ const id = 'bolt_action_rifle_7_62', to = OUT + 'longshore.glb'; if (!existsSync(to) || force) { const g = (await files(id)).gltf['1k'].gltf, main = await get(g.url, `${id}/${id}.gltf`); await pool(Object.entries(g.include), 3, ([p, v]) => get(v.url, `${id}/${p}`)); const d = await io.read(main); for (const n of d.getRoot().listNodes()) if (/bolt_b$|bullet_54mm$/.test(n.getName())) n.dispose(); await pack(d, to, { ratio: 0.6 }); } }
 // Recordings of real firearms and footsteps (CC0)
 const BANG = 'https://raw.githubusercontent.com/petroulacl/fps-asset-kit/main/sfx/firearm_sfx/Prepared%20SFX%20Library/';
 const guns = { pistol: ['Walther%20PPQ', 'X_39P', 'X_31P', { tail: 0.95, body: 0.7 }], smg: ['Carl%20Gustav%20M45', 'G_31P', 'G_20P', { tail: 0.45, body: 0.55, seconds: 1.6 }], rifle: ['AR-15', 'D_32P', 'D_24P', { tail: 0.7, body: 0.6, seconds: 2.4 }], bolt: ['Tikka', 'W_29P', 'W_24P', { tail: 0.8, body: 0.8, seconds: 3 }] };

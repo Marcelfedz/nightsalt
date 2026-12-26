@@ -26,7 +26,7 @@ export class Soldiers {
   private play(b: Body, name: string, fade: number, speed = 1) { const a = b.acts.get(name)!; a.timeScale = speed; if (b.now === name) return; const old = b.acts.get(b.now)!; a.reset(); a.timeScale = speed; a.play(); old.crossFadeTo(a, fade, false); b.now = name; }
   update(game: Game, dt: number, eye: THREE.Vector3) {
     for (const g of game.squad.guards) {
-      const b = this.body(g), d = Math.hypot(g.x - eye.x, g.z - eye.z); b.root.position.set(g.x, g.y, g.z); b.root.rotation.y = g.yaw; b.root.visible = d < 95; if (!b.root.visible) continue;
+      const b = this.body(g), d = Math.hypot(g.x - eye.x, g.z - eye.z); b.root.position.set(g.x, g.y, g.z); b.root.rotation.y = g.yaw; b.root.visible = d < 95; b.gun.visible = !game.looted.has(g.id); if (!b.root.visible) continue;
       const since = game.time - g.died, v = g.speed; if (g.mood === 'dead' && since > 3) continue;
       const hurt = game.time - g.hurt < 0.28 && g.mood !== 'dead';
       if (g.mood === 'dead') this.play(b, 'death', 0.12, 1.5); else if (hurt) { if (b.hurt !== g.hurt && b.now === 'hit') b.acts.get('hit')!.reset(); b.hurt = g.hurt; this.play(b, 'hit', 0.06, 1.2); }

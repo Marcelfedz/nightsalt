@@ -1,50 +1,55 @@
 /** The whole game without pictures or sound: one step is 1/60 s, everything that happens is reported as events. */
-import { ammo, guards as specs, START, type Box, type GuardSpec } from './map.ts';
+import { ammo, guards as specs, loot, START, type Box, type GuardSpec } from './map.ts';
 import { atGate, ending, spotted, stages, YARD, type Line } from './mission.ts';
 import { ray, setGone } from './space.ts';
 import { eye, newPlayer, walk, type Input, type Player, type Step } from './player.ts';
 import { hitGuard, Squad, type Guard, type GuardEvent } from './guard.ts';
-import { forward, kick, KESTREL, newWeapon, spread, weaponStep, type Cue, type Weapon } from './weapon.ts';
+import { forward, GUNS, kick, spread, Weapon, weaponStep, type Cue, type GunId } from './weapon.ts';
 export type V3 = [number, number, number];
-export type Event = (Step & { t: 'move' }) | { t: 'shot'; from: V3; to: V3; normal: V3; box: Box | null; hit: 'wall' | 'ground' | 'air' | 'guard' } | { t: 'dry' | 'reload' | 'loaded' | Cue } | GuardEvent
+export type Event = (Step & { t: 'move' }) | { t: 'shot'; gun: GunId; from: V3; to: V3; normal: V3; box: Box | null; hit: 'wall' | 'ground' | 'air' | 'guard' } | { t: 'dry' | 'reload' | 'loaded' | 'swap' | Cue; gun: GunId } | { t: 'taken'; gun: GunId } | GuardEvent
   | { t: 'radio'; line: Line } | { t: 'goal'; text: string } | { t: 'lightOut' | 'checkpoint' | 'gate' | 'won' | 'back' | 'crank' } | { t: 'pickup'; n: number }
   | { t: 'guardHit'; id: string; head: boolean; dead: boolean } | { t: 'hurt'; x: number; z: number } | { t: 'fallen' };
-/** Rounds she can carry besides the magazine. */
-const FULL = 80;
 export class Game {
-  player: Player; weapon: Weapon = newWeapon(); squad: Squad; time = 0; events: Event[] = []; stats = { shots: 0, hits: 0, heads: 0, kills: 0, falls: 0, seen: 0 }; private seed: number;
-  stage = 0; hold = 0; won = false; story: boolean; taken = new Set<number>(); searched = new Set<string>(); private quietUntil = 0; private lines: Line[] = []; private lineEnd = 1.2; private saidSpotted = false; private saidGate = false; private save = { stage: 0, from: START as { x: number; z: number; yaw: number }, dead: [] as string[], mag: KESTREL.mag, reserve: 40, taken: [] as number[], searched: [] as string[] };
+  player: Player; weapon = new Weapon(); squad: Squad; time = 0; events: Event[] = []; stats = { shots: 0, hits: 0, heads: 0, kills: 0, falls: 0, seen: 0 }; private seed: number;
+  stage = 0; hold = 0; won = false; story: boolean; taken = new Set<number>(); searched = new Set<string>(); private quietUntil = 0; private lines: Line[] = []; private lineEnd = 1.2; private saidSpotted = false; private saidGate = false; private save = { stage: 0, from: START as { x: number; z: number; yaw: number }, dead: [] as string[], guns: new Weapon().copy(), now: 'kestrel' as GunId, taken: [] as number[], searched: [] as string[], looted: [] as string[] }; looted = new Set<string>(); private useHeld = false;
   /** Without a list of guards this is the real mission; with one, a sandbox for tests. */
   constructor(at = START, seed = 7, guards?: GuardSpec[]) { this.player = newPlayer(at); this.seed = seed; this.story = !guards; this.squad = new Squad(guards ?? specs.filter((g) => !g.wave)); setGone([]); if (this.story) { this.lines = [...stages[0].say]; this.say({ t: 'goal', text: stages[0].goal }); } }
   rnd = () => { let t = (this.seed += 0x6d2b79f5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   private say = (e: Event) => { this.events.push(e); };
   take() { const e = this.events; this.events = []; return e; }
   step(i: Input, dt = 1 / 60) {
-    this.time += dt; const p = this.player;
+    this.time += dt; const p = this.player; p.load = this.weapon.spec.walk;
     if (p.hp > 0) {
-      walk(p, { ...i, aim: i.aim && !this.weapon.reload }, dt, (s) => { this.say({ t: 'move', ...s }); const r = s.kind === 'step' ? s.power * 10 - 1.5 : s.kind === 'land' ? 7 : 5; if (r > 2) this.squad.noise(p.x, p.z, s.surface === 'water' ? r * 1.25 : r, this.time, this.rnd, this.say); });
-      const w = weaponStep(this.weapon, p, i, dt); if (w === 'shot') this.shoot(); else if (w) this.say({ t: w });
+      walk(p, { ...i, aim: i.aim && !this.weapon.reload && !this.weapon.swap }, dt, (s) => { this.say({ t: 'move', ...s }); const r = s.kind === 'step' ? s.power * 10 - 1.5 : s.kind === 'land' ? 7 : 5; if (r > 2) this.squad.noise(p.x, p.z, s.surface === 'water' ? r * 1.25 : r, this.time, this.rnd, this.say); });
+      const w = weaponStep(this.weapon, p, i, dt); if (w === 'shot') this.shoot(); else if (w) this.say({ t: w, gun: this.weapon.now });
+      const near = this.nearGun; if (i.use && !this.useHeld && near && !this.canUse) { this.looted.add(near.key); this.weapon.take(near.gun, near.mag, near.reserve); this.say({ t: 'taken', gun: near.gun }); } this.useHeld = i.use;
       if (this.time - p.hurtAt > 4.5 && p.hp < 100) p.hp = Math.min(100, p.hp + 32 * dt); // out of danger, she catches her breath
     }
     if (this.story) this.mission(i, dt);
     this.squad.step(p, this.time, dt, this.rnd, this.say, (damage, from) => { if (p.hp <= 0 || this.won) return; p.hp -= damage; p.hurtAt = this.time; this.say({ t: 'hurt', x: from.x, z: from.z }); if (p.hp <= 0) { p.hp = 0; this.stats.falls++; this.say({ t: 'fallen' }); } });
   }
+  /** A gun within reach that she does not have yet. */
+  get nearGun(): { key: string; gun: GunId; mag?: number; reserve?: number } | null {
+    const p = this.player, close = (x: number, y: number, z: number) => Math.hypot(x - p.x, z - p.z) < 1.7 && Math.abs(y - p.y) < 1.5; if (!this.story || p.hp <= 0) return null;
+    for (const l of loot) if (!this.weapon.guns[l.gun] && !this.looted.has(l.gun) && close(l.x, l.y, l.z)) return { key: l.gun, gun: l.gun };
+    if (!this.weapon.guns.vesper) for (const g of this.squad.guards) if (g.mood === 'dead' && this.time - g.died > 0.6 && close(g.x, g.y, g.z)) return { key: g.id, gun: 'vesper', mag: Math.max(6, g.mag), reserve: 25 }; return null;
+  }
   get objective() { return this.won ? null : stages[this.stage]; }
   /** Close enough to the thing that has to be used, and looking roughly at it. */
   get canUse() { const s = this.objective, p = this.player; if (!s?.hold || Math.hypot(s.at.x - p.x, s.at.z - p.z) > s.hold.reach) return false; const [fx, , fz] = forward(p.yaw, 0), d = Math.hypot(s.at.x - p.x, s.at.z - p.z) || 1; return ((s.at.x - p.x) * fx + (s.at.z - p.z) * fz) / d > 0.35 || d < 0.6; }
-  private checkpoint(from: { x: number; z: number; yaw: number }) { this.save = { stage: this.stage, from, dead: this.squad.guards.filter((g) => g.mood === 'dead').map((g) => g.id), mag: KESTREL.mag, reserve: Math.max(40, this.weapon.reserve), taken: [...this.taken], searched: [...this.searched] }; this.say({ t: 'checkpoint' }); }
+  private checkpoint(from: { x: number; z: number; yaw: number }) { this.save = { stage: this.stage, from, dead: this.squad.guards.filter((g) => g.mood === 'dead').map((g) => g.id), guns: this.weapon.copy(), now: this.weapon.next ?? this.weapon.now, taken: [...this.taken], searched: [...this.searched], looted: [...this.looted] }; for (const id of this.weapon.owned) { const g = this.save.guns[id]!, s = GUNS[id]; g.mag = s.mag; g.reserve = Math.max(g.reserve, s.start); } this.say({ t: 'checkpoint' }); }
   private next() { this.stage++; this.hold = 0; const s = stages[this.stage]; this.lines = [...s.say]; this.lineEnd = Math.min(this.lineEnd, this.time + 0.4); this.say({ t: 'goal', text: s.goal }); this.checkpoint(s.from); }
   /** Back to the last checkpoint: whoever was down then stays down, the rest are on patrol again. */
   retry() {
-    const s = this.save; this.player = newPlayer(s.from); this.weapon = newWeapon(s.mag, s.reserve); this.stage = s.stage; this.hold = 0; this.taken = new Set(s.taken); this.searched = new Set(s.searched); this.lines = []; this.lineEnd = this.time;
+    const s = this.save; this.player = newPlayer(s.from); this.weapon = new Weapon(); this.weapon.guns = structuredClone(s.guns); this.weapon.now = s.now; this.looted = new Set(s.looted); this.stage = s.stage; this.hold = 0; this.taken = new Set(s.taken); this.searched = new Set(s.searched); this.lines = []; this.lineEnd = this.time;
     this.squad = new Squad(specs.filter((g) => (!g.wave || s.stage > 1) && !s.dead.includes(g.id))); setGone(s.stage > 1 ? ['backdoor'] : []); this.events = []; this.say({ t: 'back' }); this.say({ t: 'goal', text: stages[s.stage].goal });
   }
   private mission(i: Input, dt: number) {
     const p = this.player; if (this.lines.length && this.time >= this.lineEnd && p.hp > 0) { const l = this.lines.shift()!; this.lineEnd = this.time + l[2] + 0.35; this.say({ t: 'radio', line: l }); }
     if (this.won || p.hp <= 0) return; const s = stages[this.stage];
-    if (this.weapon.mag + this.weapon.reserve < 6 && this.taken.size) { this.taken.clear(); this.say({ t: 'pickup', n: 0 }); } // never stranded without a round: the boxes fill up again
-    ammo.forEach(([x, y, z], k) => { if (!this.taken.has(k) && this.weapon.reserve < FULL && Math.hypot(p.x - x, p.z - z) < 1.5 && Math.abs(p.y - y) < 1.6) { this.taken.add(k); this.weapon.reserve += 20; this.say({ t: 'pickup', n: 20 }); } });
-    for (const g of this.squad.guards) if (g.mood === 'dead' && this.time - g.died > 0.8 && !this.searched.has(g.id) && this.weapon.reserve < FULL && Math.hypot(p.x - g.x, p.z - g.z) < 1.2) { this.searched.add(g.id); this.weapon.reserve += 8; this.say({ t: 'pickup', n: 8 }); }
+    if (this.weapon.total < 6 && this.taken.size) { this.taken.clear(); this.say({ t: 'pickup', n: 0 }); } // never stranded without a round: the boxes fill up again
+    ammo.forEach(([x, y, z], k) => { if (!this.taken.has(k) && Math.hypot(p.x - x, p.z - z) < 1.5 && Math.abs(p.y - y) < 1.6 && this.weapon.fill()) { this.taken.add(k); this.say({ t: 'pickup', n: 1 }); } });
+    for (const g of this.squad.guards) if (g.mood === 'dead' && this.time - g.died > 0.8 && !this.searched.has(g.id) && Math.hypot(p.x - g.x, p.z - g.z) < 1.2) { const k = this.weapon.guns.kestrel!, v = this.weapon.guns.vesper; if (k.reserve >= GUNS.kestrel.full && !(v && v.reserve < GUNS.vesper.full)) continue; this.searched.add(g.id); k.reserve = Math.min(GUNS.kestrel.full, k.reserve + 8); if (v) v.reserve = Math.min(GUNS.vesper.full, v.reserve + 15); this.say({ t: 'pickup', n: 1 }); }
     if (this.squad.fighting) { if (!this.quietUntil) { this.stats.seen++; if (!this.saidSpotted && this.stage === 0) { this.saidSpotted = true; this.lines = [...spotted, ...this.lines.filter((l) => l[0] === 'Keeper' && l[1].startsWith('Halden'))]; } } this.quietUntil = this.time + 1; } else if (this.time > this.quietUntil) this.quietUntil = 0;
     if (this.stage === 0 && p.z < 8.6 && p.z > -5 && p.x > -14 && p.x < 10) return this.next();
     if (this.stage === 2) { for (const c of YARD) if (p.z < c.z && c.from.z < this.save.from.z && !this.squad.fighting) this.checkpoint(c.from); if (!this.saidGate && p.z < -58) { this.saidGate = true; this.lines.push(...atGate); } }
@@ -55,9 +60,9 @@ export class Game {
   }
   private shoot() {
     const p = this.player, s = spread(this.weapon, p), a = this.rnd() * Math.PI * 2, r = Math.sqrt(this.rnd()) * s, d = forward(p.yaw + Math.cos(a) * r, p.pitch + Math.sin(a) * r), from: V3 = [p.x, eye(p), p.z];
-    const h = ray(...from, ...d, KESTREL.range); let l = Math.min(h.d, KESTREL.range), who: Guard | null = null, part = 'body'; for (const g of this.squad.guards) { const k = hitGuard(g, from, d); if (k && k.d < l) { l = k.d; who = g; part = k.part; } }
-    const to = from.map((v, k) => v + d[k] * l) as V3; this.stats.shots++; this.say({ t: 'shot', from, to, normal: who ? [-d[0], -d[1], -d[2]] : [h.nx, h.ny, h.nz], box: who ? null : h.box, hit: who ? 'guard' : h.box ? 'wall' : h.d < Infinity ? 'ground' : 'air' });
-    if (who) { const head = part === 'head', dead = this.squad.hurt(who, head ? KESTREL.head : part === 'leg' ? KESTREL.leg : KESTREL.body, this.time, p, this.say); this.stats.hits++; if (head) this.stats.heads++; if (dead) this.stats.kills++; this.say({ t: 'guardHit', id: who.id, head, dead }); }
+    const gun = this.weapon.spec, h = ray(...from, ...d, gun.range); let l = Math.min(h.d, gun.range), who: Guard | null = null, part = 'body'; for (const g of this.squad.guards) { const k = hitGuard(g, from, d); if (k && k.d < l) { l = k.d; who = g; part = k.part; } }
+    const to = from.map((v, k) => v + d[k] * l) as V3; this.stats.shots++; this.say({ t: 'shot', gun: this.weapon.now, from, to, normal: who ? [-d[0], -d[1], -d[2]] : [h.nx, h.ny, h.nz], box: who ? null : h.box, hit: who ? 'guard' : h.box ? 'wall' : h.d < Infinity ? 'ground' : 'air' });
+    if (who) { const head = part === 'head', dead = this.squad.hurt(who, head ? gun.head : part === 'leg' ? gun.leg : gun.body, this.time, p, this.say); this.stats.hits++; if (head) this.stats.heads++; if (dead) this.stats.kills++; this.say({ t: 'guardHit', id: who.id, head, dead }); }
     this.squad.noise(p.x, p.z, 26, this.time, this.rnd, this.say); kick(this.weapon, p, this.rnd);
   }
 }
