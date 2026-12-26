@@ -1,9 +1,9 @@
 /** Sound: recordings for shots and steps, everything else made on the spot with noise and tones. */
 import type { Event } from './sim/game.ts';
-import { atGate, ending, silence, slug, spotted, stages } from './sim/mission.ts';
+import { everyLine, slug } from './sim/mission.ts';
 import { settings } from './ui.ts';
 const BARKS = ['spotted1', 'spotted2', 'heard1', 'heard2', 'lost1', 'reload1', 'push1', 'down1'], FX = ['sea', 'pumps', 'horn', 'gate', 'breaker', 'crank', 'fall', 'hurt1', 'hurt2', 'hurt3', 'breath', 'gundrop', 'lastbreath', 'ringing'];
-const SPEECH = [...[...stages.flatMap((s) => s.say), ...ending, ...spotted, ...atGate, ...silence].map((l) => slug(l[1])), ...['a', 'b', 'c'].flatMap((v) => BARKS.map((b) => `${v}_${b}`)), ...FX.map((f) => `fx_${f}`)];
+const SPEECH = [...everyLine.map((l) => slug(l[1])), ...['a', 'b', 'c'].flatMap((v) => BARKS.map((b) => `${v}_${b}`)), ...FX.map((f) => `fx_${f}`)];
 const VOICE = { kestrel: 'pistol', vesper: 'smg', warden: 'rifle', longshore: 'bolt' };
 type At = { x: number; y: number; z: number };
 export class Sound {
@@ -74,7 +74,7 @@ export class Sound {
       case 'guardReload': this.bark(e.id, 'reload1', where(e.id)); break;
       case 'guardPush': this.bark(e.id, 'push1', where(e.id)); break;
       case 'spotted': this.bark(e.id, Math.random() < 0.5 ? 'spotted1' : 'spotted2', where(e.id), true); this.tone(196, 0.5, 0.12, null, 0, 'sawtooth', 185); this.tone(233, 0.5, 0.09, null, 0, 'sawtooth', 220); break;
-      case 'radio': if (e.line[0] === 'Keeper') { this.puff(2400, 2.5, 0.09, 0.14); this.tone(1250, 0.05, 0.04, null, 0.05); } this.speak(slug(e.line[1]), e.line[0] === 'Keeper' ? 0.85 : 0.8); break;
+      case 'radio': if (e.line[0] !== 'Mara') { this.puff(2400, 2.5, 0.09, 0.14); this.tone(1250, 0.05, 0.04, null, 0.05); } this.speak(slug(e.line[1]), e.line[0] === 'Mara' ? 0.8 : 0.85); break;
       case 'lightOut': this.clip('fx_breaker', 0.9, null, 0.4); break;
       case 'crank': this.clip('fx_crank', 0.75, null, 0.1); break;
       case 'gate': this.clip('fx_gate', 0.9, null, 0.2); break;

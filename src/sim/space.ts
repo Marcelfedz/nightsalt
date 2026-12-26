@@ -1,5 +1,5 @@
 /** Bodies, rays and routes against the level's boxes. Bodies are upright boxes that slide along walls and climb small steps. */
-import { BOUNDS, boxes, type Box } from './map.ts';
+import { BOUNDS, boxes, SEEDS, type Box } from './map.ts';
 export const STEP = 0.46;
 const gone = new Set<string>();
 export let revision = 0;
@@ -72,10 +72,13 @@ export function sees(ax: number, ay: number, az: number, bx: number, by: number,
 const G = 0.5, GX = Math.round((BOUNDS.x1 - BOUNDS.x0) / G), GZ = Math.round((BOUNDS.z1 - BOUNDS.z0) / G);
 const floor = new Float32Array(GX * GZ), open = new Uint8Array(GX * GZ);
 const gx = (i: number) => BOUNDS.x0 + (i % GX + 0.5) * G, gz = (i: number) => BOUNDS.z0 + (Math.floor(i / GX) + 0.5) * G;
+const lands = boxes.filter((b) => b.land);
+/** The height of the terrain: the highest terrace or step under a point. */
+export const ground = (x: number, z: number) => { let g = 0; for (const b of lands) if (b.y + b.h > g && Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2) g = b.y + b.h; return g; };
 export function fillGrid() {
-  for (let i = 0; i < floor.length; i++) { const x = gx(i), z = gz(i); let f = floorAt(x, STEP, z, 0.05); if (!free(x, f, z, 0.38, 1.75)) { const up = floorAt(x, 0.95, z, 0.38); open[i] = up > f && free(x, up, z, 0.38, 1.75) ? 1 : 0; f = up; } else open[i] = 1; floor[i] = f; }
+  for (let i = 0; i < floor.length; i++) { const x = gx(i), z = gz(i); const base = ground(x, z); let f = floorAt(x, base + STEP, z, 0.05); if (!free(x, f, z, 0.38, 1.75)) { const up = floorAt(x, base + 0.95, z, 0.38); open[i] = up > f && free(x, up, z, 0.38, 1.75) ? 1 : 0; f = up; } else open[i] = 1; floor[i] = f; }
   // keep only what can be walked to: the tops of crates and salt heaps are not places to start a route from
-  const seen = new Uint8Array(open.length), todo: number[] = []; for (const [x, z] of [[-3, 57], [0, 0], [0, -20]]) { const k = Math.floor((z - BOUNDS.z0) / G) * GX + Math.floor((x - BOUNDS.x0) / G); if (open[k] && !seen[k]) { seen[k] = 1; todo.push(k); } }
+  const seen = new Uint8Array(open.length), todo: number[] = []; for (const [x, z] of SEEDS) { const k = Math.floor((z - BOUNDS.z0) / G) * GX + Math.floor((x - BOUNDS.x0) / G); if (open[k] && !seen[k]) { seen[k] = 1; todo.push(k); } }
   while (todo.length) { const k = todo.pop()!, i = k % GX; for (const m of [i > 0 ? k - 1 : -1, i < GX - 1 ? k + 1 : -1, k - GX, k + GX]) if (m >= 0 && m < open.length && open[m] && !seen[m] && Math.abs(floor[m] - floor[k]) <= STEP) { seen[m] = 1; todo.push(m); } }
   open.set(seen);
 }

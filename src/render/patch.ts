@@ -1,7 +1,8 @@
 /** Small additions to three's standard material that can be stacked on the same material. */
 import * as THREE from 'three';
-import { AO } from '../sim/aogrid.ts';
+import { AO, AO_FILE } from '../sim/aogrid.ts';
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
+import { MISSION } from '../sim/map.ts';
 export interface Patch { key: string; run: (s: Shader) => void }
 export const swap = (code: string, chunk: string, extra: string, where: 'after' | 'before' | 'instead' = 'after') => { const c = `#include <${chunk}>`; if (!code.includes(c)) throw new Error(`no ${chunk} in the shader`); return code.replace(c, where === 'after' ? `${c}\n${extra}` : where === 'before' ? `${extra}\n${c}` : extra); };
 export function patch<M extends THREE.Material>(m: M, ...add: Patch[]) {
@@ -19,11 +20,13 @@ export const weave = (map: THREE.Texture, scale: number, bump: number): Patch =>
 /** World position and normal of the pixel, from what the standard material already has. */
 const WHERE = 'mat3 toWorld = transpose(mat3(viewMatrix)); vec3 atW = cameraPosition - toWorld * vViewPosition, upW = normalize(toWorld * normal);';
 /** Baked sky visibility (scripts/bake.mjs): how much of the ambient light reaches each place. */
+/** A spot under the open sky, to compare with. */
+const OPEN = MISSION === 2 ? [44, 2, -108] : [0, 1, -20];
 export class Sky {
   map = { value: null as THREE.Data3DTexture | null }; open = 1; private data!: Uint8Array;
   async load() {
-    const b = await createImageBitmap(await (await fetch('assets/ao.webp')).blob(), { colorSpaceConversion: 'none' }), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(b, 0, 0); const p = x.getImageData(0, 0, b.width, b.height).data; this.data = new Uint8Array(b.width * b.height); for (let i = 0; i < this.data.length; i++) this.data[i] = p[i * 4]; b.close();
-    const t = new THREE.Data3DTexture(this.data as Uint8Array<ArrayBuffer>, AO.nx, AO.ny, AO.nz); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; this.map.value = t; this.open = this.raw(0, 1, -20);
+    const b = await createImageBitmap(await (await fetch(`assets/${AO_FILE}.webp`)).blob(), { colorSpaceConversion: 'none' }), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(b, 0, 0); const p = x.getImageData(0, 0, b.width, b.height).data; this.data = new Uint8Array(b.width * b.height); for (let i = 0; i < this.data.length; i++) this.data[i] = p[i * 4]; b.close();
+    const t = new THREE.Data3DTexture(this.data as Uint8Array<ArrayBuffer>, AO.nx, AO.ny, AO.nz); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; this.map.value = t; this.open = this.raw(OPEN[0], OPEN[1], OPEN[2]);
   }
   private raw(x: number, y: number, z: number) { const i = Math.floor((x - AO.x) / AO.cell), j = Math.floor(y / AO.cell), k = Math.floor((z - AO.z) / AO.cell); return i < 0 || j < 0 || k < 0 || i >= AO.nx || j >= AO.ny || k >= AO.nz ? 1 : this.data[(k * AO.ny + j) * AO.nx + i] / 255; }
   /** 0 in a closed room, 1 under the open sky. */
