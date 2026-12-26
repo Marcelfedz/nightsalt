@@ -18,7 +18,9 @@ Double-click `Play.cmd` on Windows, or run `npm install`, `npm run build` and `n
 | Left button, right button | Fire, aim |
 | Shift | Sprint |
 | C | Crouch, or slide while sprinting |
-| Space, R, E | Jump, reload, use |
+| Space, R, E | Jump, reload, use or take a gun |
+| 1 to 4, wheel | Change gun |
+| Tab (hold) | See what you carry |
 
 ## How it is built
 

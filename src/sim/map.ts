@@ -84,4 +84,6 @@ export const guards: GuardSpec[] = [
   { id: 'gate-1', route: [[1, -66]] }, { id: 'gate-2', route: [[-9, -66]] }, { id: 'gate-3', route: [[12, -66]] }, { id: 'gate-4', route: [[-24, -64]], hp: 160 },
 ];
 export const ammo: [number, number, number][] = [[-10, 0.3, 39.5], [23, 0, 27], [-12.6, 1.1, 6.6], [8.9, 1.05, -3], [-1, 1.05, -26], [14.2, 1.15, -38], [-22, 2, -54.6], [0.8, 1.05, -59.6]];
+/** Guns lying about. The guards who fall leave theirs too. */
+export const loot: { gun: 'warden' | 'longshore'; x: number; y: number; z: number; turn: number }[] = [{ gun: 'longshore', x: 24.6, y: 0.95, z: 29.6, turn: 1.5 }, { gun: 'warden', x: 14.2, y: 1.15, z: -31.6, turn: 0.15 }];
 export const inPan = (x: number, z: number) => pans.some((p) => Math.abs(x - p.x) < p.w / 2 && Math.abs(z - p.z) < p.d / 2);
