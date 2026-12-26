@@ -2,7 +2,7 @@
  * Halden Grey's guards. They only know what they have seen or heard: a patrol notices, looks, and fights from cover
  * around the last place it saw Mara. At most two shoot at the same time, so a fight can be read.
  */
-import { boxes, type GuardSpec } from './map.ts';
+import { boxes, LANDING, type GuardSpec } from './map.ts';
 import { clear, floorAt, move, path, ray, sees, walkable, type Body, type Point } from './space.ts';
 import { eye, RADIUS, TALL, type Player } from './player.ts';
 import { forward } from './weapon.ts';
@@ -51,7 +51,7 @@ export class Squad {
   }
   private look(g: Guard, p: Player, time: number, say: (e: GuardEvent) => void) {
     const d = Math.hypot(p.x - g.x, p.z - g.z), low = p.h < TALL - 0.3, turn = Math.abs(wrap(Math.atan2(-(p.x - g.x), -(p.z - g.z)) - g.yaw)), range = g.mood === 'fight' ? 60 : low ? 17 : 30, cone = g.mood === 'fight' ? 1.7 : 1.15;
-    const head = g.y + height(g) - 0.12; g.sees = p.hp > 0 && d < range && (turn < cone || d < 1.6) && (sees(g.x, head, g.z, p.x, eye(p), p.z) || sees(g.x, head, g.z, p.x, p.y + 0.7, p.z));
+    const head = g.y + height(g) - 0.12; g.sees = p.hp > 0 && d < range && !(g.mood === 'patrol' && p.z > LANDING && d > 12) && (turn < cone || d < 1.6) && (sees(g.x, head, g.z, p.x, eye(p), p.z) || sees(g.x, head, g.z, p.x, p.y + 0.7, p.z));
     if (g.mood === 'fight') { if (g.sees) { if (time - g.seen > 1.5) g.react = Math.max(g.react, time + 0.35); g.seen = time; g.last = { x: p.x, z: p.z }; for (const o of this.guards) if (o !== g && o.mood === 'fight' && !o.sees && dist(o, g) < 18) o.last = { ...g.last }; } else if (time - g.seen > 13) { g.mood = 'look'; g.until = time + 12; g.path = []; g.cover = null; g.notice = 0.5; say({ t: 'lost', id: g.id }); } return; }
     if (g.sees) { const speed = Math.hypot(p.vx, p.vz); g.notice += 0.1 * (d < 5 ? 6 : 2.6 * (1 - d / range) + 0.45) * (low ? 0.6 : 1) * (speed > 5 ? 1.5 : speed < 0.5 ? 0.75 : 1) * (g.mood === 'look' ? 1.5 : 1) * (turn > 0.7 ? 0.55 : 1); if (g.notice > 0.35 && g.mood === 'patrol') { g.last = { x: p.x, z: p.z }; g.wait = Math.max(g.wait, 0.4); } if (g.notice >= 1) { g.seen = time; g.last = { x: p.x, z: p.z }; this.fight(g, time, say); } }
     else g.notice = Math.max(g.mood === 'look' ? 0.3 : 0, g.notice - 0.035);

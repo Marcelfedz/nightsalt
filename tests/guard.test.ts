@@ -10,6 +10,7 @@ test('a guard looking away does not notice; one looking does, and shoots', () =>
   let g = new Game({ x: 0, z: 59, yaw: 0 }, 3, beach(51, -1)); still(g); assert.ok(!go(g, 3).some((e) => e.t === 'spotted'));
   g = new Game({ x: 0, z: 59, yaw: 0 }, 3, beach(51, 1)); still(g); const e = go(g, 5); assert.ok(e.some((x) => x.t === 'spotted') && e.some((x) => x.t === 'guardShot')); assert.ok(g.player.hp < 100);
 });
+test('nobody on patrol sees the landing, until she makes noise', () => { const g = new Game(undefined, 5); assert.ok(!go(g, 25).some((e) => e.t === 'spotted' || e.t === 'guardShot')); assert.ok(go(g, 0.1, { fire: true }).some((e) => e.t === 'heard')); });
 test('crouched and far away nobody notices', () => { const g = new Game({ x: 0, z: 59, yaw: 0 }, 3, beach(38, 1)); still(g); g.player.h = 1.1; assert.ok(!go(g, 4, { crouch: true }).some((e) => e.t === 'spotted')); });
 test('a shot makes guards nearby look, not guards far away', () => { const g = new Game({ x: 12, z: 58, yaw: Math.PI }, 3, [{ id: 'near', route: [[0, 52]] }, { id: 'far', route: [[18.6, -28]] }]); g.squad.guards[0].yaw = 1.5; go(g, 0.05, { fire: true }); assert.deepEqual(g.squad.guards.map((x) => x.mood), ['look', 'patrol']); });
 test('three to the body or one to the head', () => {

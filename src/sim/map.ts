@@ -8,6 +8,8 @@ export interface Zone { x: number; z: number; w: number; d: number }
 export interface GuardSpec { id: string; route: [number, number][]; wave?: 'light'; hp?: number }
 
 export const BOUNDS = { x0: -31, x1: 31, z0: -76, z1: 61 };
+/** The landing: nobody on patrol looks this far, so there is time to listen to the radio. Noise still gives her away. */
+export const LANDING = 49.4;
 export const START = { x: -3, z: 57, yaw: 0 };
 export const boxes: Box[] = [];
 export const pans: Zone[] = [];
