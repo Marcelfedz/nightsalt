@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import sharp from 'sharp';
+import * as dsp from './dsp.mjs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, join, meshopt, palette, prune, resample, simplify, textureCompress, weld } from '@gltf-transform/functions';
@@ -66,8 +67,18 @@ if (!existsSync(OUT + 'soldier.glb') || force) {
 if (!existsSync(OUT + 'smg.glb') || force) await pack(await io.read(await get(TIDE + 'models/djmaesen_smg45/smg45_weapon.glb', 'smg.glb')), OUT + 'smg.glb', { tex: 512, ratio: 0.3 });
 if (!existsSync(OUT + 'arms.glb') || force) await pack(await io.read(await get(TIDE + 'models/djmaesen_smg45/smg45_pistol_service_arms.glb', 'arms.glb')), OUT + 'arms.glb', { ratio: 0.8 });
 // Recordings of real firearms and footsteps (CC0)
-const sounds = { shot: 'p226/p226_player_near', shot_far: 'p226/p226_enemy_distant', smg: 'mp5a5/mp5a5_world', smg_far: 'mp5a5/mp5a5_enemy_distant' };
+const BANG = 'https://raw.githubusercontent.com/petroulacl/fps-asset-kit/main/sfx/firearm_sfx/Prepared%20SFX%20Library/';
+const guns = { pistol: ['Walther%20PPQ', 'X_39P', 'X_31P', { tail: 0.95, body: 0.7 }], smg: ['Carl%20Gustav%20M45', 'G_31P', 'G_20P', { tail: 0.45, body: 0.55, seconds: 1.6 }], rifle: ['AR-15', 'D_32P', 'D_24P', { tail: 0.7, body: 0.6, seconds: 2.4 }], bolt: ['Tikka', 'W_29P', 'W_24P', { tail: 0.8, body: 0.8, seconds: 3 }] };
+const absent = (names) => force || names.some((n) => !existsSync(`${OUT}snd/${n}.ogg`));
+await pool(Object.entries(guns), 2, async ([k, [dir, near, far, how]]) => {
+  if (!absent([1, 2, 3].map((n) => `${k}_${n}`).concat(`${k}_far`))) return;
+  const [a, b] = await Promise.all([near, far].map(async (n) => dsp.decode(await get(`${BANG}${dir}/${n}.wav`, `${n}.wav`)))), A = dsp.onsets(a), B = dsp.onsets(b), s = how.seconds ?? 2, take = (x, t, l = s) => dsp.cut(x, t - 0.002, t + l);
+  for (let n = 0; n < 3; n++) { const to = `${OUT}snd/${k}_${n + 1}.ogg`; dsp.encode(dsp.gunshot(take(a, A[n % A.length], 0.9), take(b, B[(n + 1) % B.length]), how), to); console.log(size(to)); }
+  const to = `${OUT}snd/${k}_far.ogg`; dsp.encode(dsp.level(dsp.fade(dsp.low(take(b, B[0]), 3200), 0.001, s * 0.6), 0.9), to); console.log(size(to));
+});
+// Magazine out, magazine in, slide or bolt, cut from recordings of real handling (CC0, kept on GitHub by zuujis-cc0)
+const HANDLING = 'https://raw.githubusercontent.com/zuujis-cc0/opengameart-sound-effect-9/HEAD/', cuts = { pistol_out: ['handgun-reload-sound-effect/reload.wav', 0.08, 0.42], pistol_in: ['handgun-reload-sound-effect/reload.wav', 0.52, 0.94], pistol_rack: ['handgun-reload-sound-effect/reload.wav', 0.98, 1.55], rifle_out: ['gun-reload-sounds/assaultriflereload1_0.wav', 0.05, 0.42], rifle_in: ['gun-reload-sounds/gunreload1.wav', 0.04, 0.4], rifle_rack: ['gun-reload-sounds/assaultriflereload1_0.wav', 1.0, 1.54], bolt_rack: ['gun-reload-sounds/shotguncock_0.wav', 0, 0.47] };
+await pool(Object.entries(cuts), 3, async ([k, [f, from, end]]) => { if (!absent([k])) return; const to = `${OUT}snd/${k}.ogg`; dsp.encode(dsp.level(dsp.fade(dsp.cut(dsp.decode(await get(HANDLING + f, f.split('/').pop())), from, end), 0.002, 0.08), 0.85), to); console.log(size(to)); });
 const ogg = (from, to) => { if (existsSync(to) && !force) return; const r = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', from, '-ac', '1', '-c:a', 'libvorbis', '-q:a', '4', to], { encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); console.log(size(to)); };
-await pool(Object.entries(sounds), 3, async ([k, p]) => ogg(await get(`${TIDE}audio/weapons/${p}.wav`, `${k}.wav`), `${OUT}snd/${k}.ogg`));
 const STEPS = 'https://raw.githubusercontent.com/petroulacl/fps-asset-kit/main/sfx/footsteps_flac/Fantozzi-';
 await pool(['Sand', 'Stone'].flatMap((s) => ['L1', 'L2', 'R1', 'R2'].map((n) => [s, n])), 3, async ([s, n]) => ogg(await get(`${STEPS}${s}${n}.flac`, `${s}${n}.flac`), `${OUT}snd/${s.toLowerCase()}${n}.ogg`));
