@@ -1,0 +1,17 @@
+# Credits
+
+`node scripts/assets.mjs` downloads every original and rebuilds `public/assets`.
+
+| What | Author | Licence |
+|---|---|---|
+| Soldier: [FREE [Military Soldier] RIGGED](https://sketchfab.com/3d-models/free-military-soldier-rigged-e9c56308a67d4a3db62e914fafa4d198) | BAMEN | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| First-person arms, from [fps animated smg](https://sketchfab.com/3d-models/fps-animated-smg-ea3dad7478624495a5a46f40127b0579) | DJMaesen | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Adaptation of both models, and the edited gunshots | [Operation Steel Tide](https://github.com/AetherRadar/operation-steel-tide) | MIT |
+| Soldier animations | [Quaternius](https://quaternius.com) | CC0 |
+| Pistol, crates, barrels, barriers, radio, surfaces and sky | [Poly Haven](https://polyhaven.com) | CC0 |
+| Recordings of real firearms: [Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) | Jaszczak, Nelson, Heras, Nanney | CC0 |
+| [Footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi | CC0 |
+
+Changes made here: smaller textures and meshes, unused animations removed, sounds converted to Ogg.
+
+Ideas studied while designing the enemies: [SANDLINE](https://github.com/xilinnihao-afk/sandline-threejs-fps) (choosing cover) and [Operation Ironhold](https://github.com/StarKnightt/operation-ironhold) (a limit on how many shoot at once). Both MIT.
