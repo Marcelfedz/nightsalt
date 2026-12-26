@@ -20,7 +20,7 @@ export const weave = (map: THREE.Texture, scale: number, bump: number): Patch =>
 const WHERE = 'mat3 toWorld = transpose(mat3(viewMatrix)); vec3 atW = cameraPosition - toWorld * vViewPosition, upW = normalize(toWorld * normal);';
 /** Baked sky visibility (scripts/bake.mjs): how much of the ambient light reaches each place. */
 export class Sky {
-  map = { value: null as THREE.Data3DTexture | null }; private open = 1; private data!: Uint8Array;
+  map = { value: null as THREE.Data3DTexture | null }; open = 1; private data!: Uint8Array;
   async load() {
     const b = await createImageBitmap(await (await fetch('assets/ao.webp')).blob(), { colorSpaceConversion: 'none' }), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(b, 0, 0); const p = x.getImageData(0, 0, b.width, b.height).data; this.data = new Uint8Array(b.width * b.height); for (let i = 0; i < this.data.length; i++) this.data[i] = p[i * 4]; b.close();
     const t = new THREE.Data3DTexture(this.data as Uint8Array<ArrayBuffer>, AO.nx, AO.ny, AO.nz); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; this.map.value = t; this.open = this.raw(0, 1, -20);

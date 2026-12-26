@@ -2,8 +2,8 @@
 import type { Event, Game } from './sim/game.ts';
 import { GUNS, SLOTS, type GunId } from './sim/weapon.ts';
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
-export interface Settings { look: number; volume: number; invert: boolean; best: number }
-const KEY = 'nightsalt.v1'; export const settings: Settings = { look: 1, volume: 0.8, invert: false, best: 0 };
+export interface Settings { look: number; volume: number; invert: boolean; air: boolean; best: number }
+const KEY = 'nightsalt.v1'; export const settings: Settings = { look: 1, volume: 0.8, invert: false, air: true, best: 0 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* a broken save is not worth a crash */ }
 export const store = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private windows may refuse */ } };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -13,7 +13,7 @@ export class Ui {
   constructor(act: { play: () => void; resume: () => void; again: () => void; volume: () => void }) {
     $('#go').addEventListener('click', act.play); $('#resume').addEventListener('click', act.resume); $('#restart').addEventListener('click', act.again); $('#replay').addEventListener('click', act.again); $('#rise').addEventListener('click', act.resume);
     const look = $<HTMLInputElement>('#look'), volume = $<HTMLInputElement>('#volume'), invert = $<HTMLInputElement>('#invert'); look.value = String(settings.look); volume.value = String(settings.volume); invert.checked = settings.invert;
-    look.addEventListener('input', () => { settings.look = +look.value; store(); }); volume.addEventListener('input', () => { settings.volume = +volume.value; store(); act.volume(); }); invert.addEventListener('change', () => { settings.invert = invert.checked; store(); }); this.show('title');
+    look.addEventListener('input', () => { settings.look = +look.value; store(); }); volume.addEventListener('input', () => { settings.volume = +volume.value; store(); act.volume(); }); invert.addEventListener('change', () => { settings.invert = invert.checked; store(); }); const air = $<HTMLInputElement>('#air'); air.checked = settings.air; air.addEventListener('change', () => { settings.air = air.checked; store(); }); this.show('title');
   }
   show(s: Screen) { this.screen = s; document.body.dataset.screen = s; for (const n of ['title', 'pause', 'down', 'end']) $(`#${n}`).hidden = n !== s; $('#hud').hidden = s !== 'game'; const f = $(`#${s} button`); if (s !== 'game') f?.focus(); }
   private flash(e: HTMLElement, s: number) { e.classList.add('on'); clearTimeout(this.timers.get(e)); this.timers.set(e, window.setTimeout(() => e.classList.remove('on'), s * 1000)); }

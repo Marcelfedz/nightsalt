@@ -44,8 +44,9 @@ function noiseTexture() { // tiling waves as a normal map, for the sea and the r
 
 export class World {
   scene = new THREE.Scene(); sun = new THREE.DirectionalLight(0xffb98f, 2.1); env!: THREE.Texture;
-  private lights: THREE.PointLight[] = []; private time = { value: 0 }; private sea!: THREE.MeshStandardMaterial; private beams: THREE.Object3D[] = []; private harbour = new THREE.Group(); private doors = new Map<string, THREE.Object3D>(); private glows: { s: THREE.Sprite; i: number }[] = []; private panelLamp!: THREE.MeshBasicMaterial;
-  lightOn = true; sky = new Sky(); private main = 0; private reach = [1, 1, 1]; private fade = 1; private salt2!: { n: THREE.Texture; c: THREE.Texture };
+  lights: THREE.PointLight[] = []; private time = { value: 0 }; private sea!: THREE.MeshStandardMaterial; private beams: THREE.Object3D[] = []; private harbour = new THREE.Group(); private doors = new Map<string, THREE.Object3D>(); private glows: { s: THREE.Sprite; i: number }[] = []; private panelLamp!: THREE.MeshBasicMaterial;
+  lightOn = true; sky = new Sky(); private main = 0; private reach = [1, 1, 1]; private fade = 1; /** The beams are added before the film curve when there is a picture to add them to, and need more light there. */
+  glow = { value: 1 }; private salt2!: { n: THREE.Texture; c: THREE.Texture };
 
   async build(renderer: THREE.WebGLRenderer, load: Load) {
     aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); const s = this.scene;
@@ -131,7 +132,7 @@ export class World {
   }
 
   private beam(len: number, r: number, colour: number, a: number) {
-    const g = new THREE.ConeGeometry(r, len, 24, 1, true).translate(0, -len / 2, 0).rotateZ(Math.PI / 2), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(colour) }, a: { value: a }, l: { value: len } }, vertexShader: 'varying float d; varying vec3 n, v; uniform float l; void main(){ d = position.x/l; n = normalMatrix*normal; vec4 p = modelViewMatrix*vec4(position,1.); v = -p.xyz; gl_Position = projectionMatrix*p; }', fragmentShader: 'varying float d; varying vec3 n, v; uniform vec3 c; uniform float a; void main(){ float e = abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(c, a*pow(1.-d,1.6)*e*e); }' });
+    const g = new THREE.ConeGeometry(r, len, 24, 1, true).translate(0, -len / 2, 0).rotateZ(Math.PI / 2), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(colour) }, a: { value: a }, l: { value: len }, glow: this.glow }, vertexShader: 'varying float d; varying vec3 n, v; uniform float l; void main(){ d = position.x/l; n = normalMatrix*normal; vec4 p = modelViewMatrix*vec4(position,1.); v = -p.xyz; gl_Position = projectionMatrix*p; }', fragmentShader: 'varying float d; varying vec3 n, v; uniform vec3 c; uniform float a, glow; void main(){ float e = abs(dot(normalize(n + 1e-5), normalize(v))); gl_FragColor = vec4(c, a*pow(clamp(1.-d,0.,1.),1.6)*e*e*glow); }' });
     const o = new THREE.Mesh(g, m); o.frustumCulled = false; return o;
   }
   private lattice(x: number, y: number, z: number, w0: number, w1: number, h: number, n: number) {
@@ -143,7 +144,7 @@ export class World {
     const steel = surface('rusty_metal_02', { color: 0xa9adb2 }); this.mesh(this.lattice(-23, 2.8, -28, 2.4, 1.6, 7, 4), steel); this.mesh([bar(-23, 9.8, -28, 2.6, 0.14, 2.6), bar(-23, 11.4, -28, 2.1, 0.2, 2.1), ...[-1, 1].flatMap((a) => [-1, 1].map((b) => bar(-23 + a * 0.85, 9.9, -28 + b * 0.85, 0.08, 1.5, 0.08)))], steel);
     this.harbour.position.set(-23, 10.7, -28); const s = this.sprite(0xfff0c8, 7); this.harbour.add(s); for (const r of [0, Math.PI]) { const b = this.beam(60, 3.4, 0xffe6b4, 0.34); b.rotation.y = r; this.harbour.add(b); } this.scene.add(this.harbour); this.beams.push(this.harbour);
   }
-  private sprite(colour: number, size: number) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot ??= glowTexture(), color: colour, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); s.scale.setScalar(size); return s; }
+  private sprite(colour: number, size: number) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot ??= glowTexture(), color: new THREE.Color(colour).multiplyScalar(2), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); s.scale.setScalar(size); return s; }
   private dot?: THREE.Texture;
   private far() { // where the next missions happen: the island, the radio mast and Keeper's lighthouse
     const rock = new THREE.MeshStandardMaterial({ color: 0x3a3640, roughness: 1 }), hill = (x: number, z: number, r: number, h: number, k: number) => { const g = new THREE.ConeGeometry(1, 1, 40, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), v = p.getY(i) + 0.5, l = 1 + 0.16 * Math.sin(a * 3 + k) + 0.09 * Math.sin(a * 8 + k * 2 + v * 7), q = Math.hypot(p.getX(i), p.getZ(i)); p.setXYZ(i, x + Math.cos(a) * q * r * l, (1 - (1 - v) ** 1.6) * h * l - 0.5, z + Math.sin(a) * q * r * l * 0.6); } g.computeVertexNormals(); return g; };

@@ -2,6 +2,7 @@
 /**
  * Opens the built game in the installed Chrome.
  *   --at=x:z:yaw[:pitch[:y]],...   a still from each spot, into shots/
+ *   --noair                        turns the light shafts off, to compare
  *   --gun                          stills of the pistol: hip, aimed, firing, reloading, running
  *   --screens                      title, radio, pause, falling, getting up and the end card, with real clicks
  *   --mission                      the bot plays the whole mission in the real build, with stills
@@ -28,6 +29,7 @@ const t0 = Date.now(); await page.goto(url); await page.waitForFunction(() => wi
 let used = false; /** A fresh page for each option that needs one; the first gets the page already open. */
 const again = async () => { if (used) { await page.reload(); await page.waitForFunction(() => window.__night, null, { timeout: 120000 }); } used = true; };
 const state = () => page.evaluate(() => window.__night.state()), spots = (s) => String(s ?? '').split(',').filter(Boolean).map((p) => p.split(':').map(Number));
+if (args.noair) await page.evaluate(() => window.__night.air(false));
 if (args.at || args.gun || args.guns || args.fight || args.mission || args.screens) used = true;
 if (args.at) { await page.evaluate(() => { window.__night.show(); window.__night.manual(true); }); for (const p of spots(args.at)) { await page.evaluate((p) => { window.__night.place(...p); window.__night.draw(0.5); window.__night.draw(0.016); }, p); await page.waitForTimeout(80); const f = `shots/at_${p.slice(0, 3).join('_')}.png`; await page.screenshot({ path: f }); const s = await state(); console.log(f, 'calls', s.calls, 'tris', Math.round(s.tris / 1000) + 'k'); } await page.evaluate(() => { window.__night.manual(false); }); }
 if (args.fps) for (const p of spots(args.fps)) { const r = await page.evaluate((p) => new Promise((done) => { window.__night.place(...p); const t = []; let l = performance.now(), n = 0; const f = (x) => { t.push(x - l); l = x; if (++n < 240) requestAnimationFrame(f); else { t.sort((a, b) => a - b); done([1000 / t[120], 1000 / t[228]]); } }; requestAnimationFrame(f); }), p); const s = await state(); console.log(`fps at ${p.slice(0, 3).join(',')}: median ${r[0].toFixed(0)}, worst 5% ${r[1].toFixed(0)}, resolution ${s.quality.toFixed(2)}`); }
