@@ -35,7 +35,7 @@ mkdirSync(OUT + 'tex', { recursive: true }); mkdirSync(OUT + 'snd', { recursive:
 // Poly Haven models (CC0): [id, texture size, share of the triangles kept]
 const props = [['service_pistol', 1024, 0.7], ['ammo_box', 512, 1], ['old_military_crate', 512, 0.6], ['wooden_military_crate', 512, 0.3], ['wooden_crate_02', 512, 1], ['barrel_03', 512, 1], ['metal_jerrycan_green', 512, 0.4], ['vintage_radio_transceiver', 512, 0.25], ['concrete_road_barrier_02', 512, 0.06], ['propane_tank', 512, 1],
   // the coast and what grows on it
-  ['namaqualand_boulder_03', 1024, 0.006, 0.08], ['namaqualand_boulder_05', 1024, 0.006, 0.08], ['rock_07', 512, 0.025, 0.08], ['shrub_03', 512, 0.08, 0.5], ['shrub_02', 512, 0.03, 0.5], ['ocean_buoy', 512, 0.4], ['lifebuoy', 512, 0.15], ['street_lamp_01', 512, 0.12], ['covered_car', 1024, 0.6], ['old_tyre', 512, 1], ['utility_box_02', 512, 0.6], ['painted_wooden_bench', 512, 1]];
+  ['namaqualand_boulder_03', 1024, 0.006, 0.08], ['namaqualand_boulder_05', 1024, 0.006, 0.08], ['rock_07', 512, 0.025, 0.08], ['shrub_03', 512, 0.08, 0.5], ['shrub_02', 512, 0.03, 0.5], ['covered_car', 1024, 0.6], ['utility_box_02', 512, 0.6], ['painted_wooden_bench', 512, 1]];
 await pool(props, 3, async ([id, tex, ratio, error]) => {
   const to = `${OUT}${id}.glb`; if (existsSync(to) && !force) return;
   const g = (await files(id)).gltf['1k'].gltf, main = await get(g.url, `${id}/${id}.gltf`);
@@ -43,7 +43,7 @@ await pool(props, 3, async ([id, tex, ratio, error]) => {
   await pack(await io.read(main), to, { tex, ratio, error });
 });
 // Poly Haven surfaces (CC0): colour, normal and packed occlusion/roughness/metal
-const surfaces = ['damp_sand', 'coast_sand_rocks_02', 'concrete_wall_004', 'concrete_floor_worn_001', 'worn_corrugated_iron', 'weathered_brown_planks', 'rusty_metal_02', 'plastered_wall_04', 'gravel_floor_02', 'rustic_stone_wall_02', 'snow_02', 'withered_grass', 'rock_face_03', 'clay_roof_tiles_02', 'white_plaster_rough_02', 'asphalt_02', 'plank_flooring_02'];
+const surfaces = ['damp_sand', 'coast_sand_rocks_02', 'concrete_wall_004', 'concrete_floor_worn_001', 'worn_corrugated_iron', 'weathered_brown_planks', 'rusty_metal_02', 'plastered_wall_04', 'gravel_floor_02', 'rustic_stone_wall_02', 'snow_02', 'withered_grass', 'rock_face_03', 'clay_roof_tiles_02', 'white_rough_plaster', 'rough_plaster_broken', 'asphalt_02', 'plank_flooring_02'];
 await pool(surfaces, 3, async (id) => {
   const f = await files(id);
   await pool([['Diffuse', 'c'], ['nor_gl', 'n'], ['arm', 'r']], 3, async ([k, s]) => {
