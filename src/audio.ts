@@ -1,12 +1,16 @@
 /** Sound: recordings for shots and steps, everything else made on the spot with noise and tones. */
 import type { Event } from './sim/game.ts';
+import { MISSION } from './sim/map.ts';
 import { everyLine, slug } from './sim/mission.ts';
 import { settings } from './ui.ts';
 const BARKS = ['spotted1', 'spotted2', 'heard1', 'heard2', 'lost1', 'reload1', 'push1', 'down1'], FX = ['sea', 'pumps', 'horn', 'gate', 'breaker', 'crank', 'fall', 'hurt1', 'hurt2', 'hurt3', 'breath', 'gundrop', 'lastbreath', 'ringing'];
 const SPEECH = [...everyLine.map((l) => slug(l[1])), ...['a', 'b', 'c'].flatMap((v) => BARKS.map((b) => `${v}_${b}`)), ...FX.map((f) => `fx_${f}`)];
 const VOICE = { kestrel: 'pistol', vesper: 'smg', warden: 'rifle', longshore: 'bolt' };
 type At = { x: number; y: number; z: number };
+/** What hums: the pumps of the salt works, or the generator once it runs. */
+const PUMPS = MISSION === 2 ? { x: 15.6, z: -132 } : { x: -7, z: 0.4 };
 export class Sound {
+  hum = MISSION === 1;
   private c: AudioContext | null = null; private out!: GainNode; private room!: ConvolverNode; private hush!: BiquadFilterNode; private clips = new Map<string, AudioBuffer>(); private raw = new Map<string, Promise<ArrayBuffer>>(); private noise!: AudioBuffer; private tension!: GainNode; private beat = 0; private heart = 0; private foot = 0; private meter!: AnalyserNode; private wet!: GainNode; private bed!: GainNode; private takes = new Map<string, number>(); private sea: GainNode | null = null; private pumps: GainNode | null = null; private breath: GainNode | null = null; private talk: AudioBufferSourceNode | null = null; private shout = 0; private ache = 0; private horn = 9; played: Record<string, number> = {};
   constructor() { for (const n of [...['pistol', 'smg', 'rifle', 'bolt'].flatMap((g) => [`${g}_1`, `${g}_2`, `${g}_3`, `${g}_far`]), 'pistol_out', 'pistol_in', 'pistol_rack', 'rifle_out', 'rifle_in', 'rifle_rack', 'bolt_rack', ...['sand', 'stone'].flatMap((s) => ['L1', 'R1', 'L2', 'R2'].map((k) => s + k))]) this.raw.set(n, fetch(`assets/snd/${n}.ogg`).then((r) => r.arrayBuffer())); for (const n of SPEECH) this.raw.set(n, fetch(`assets/voice/${n}.ogg`).then((r) => r.arrayBuffer())); }
   /** Browsers only allow sound after a click. */
@@ -76,6 +80,8 @@ export class Sound {
       case 'spotted': this.bark(e.id, Math.random() < 0.5 ? 'spotted1' : 'spotted2', where(e.id), true); this.tone(196, 0.5, 0.12, null, 0, 'sawtooth', 185); this.tone(233, 0.5, 0.09, null, 0, 'sawtooth', 220); break;
       case 'radio': if (e.line[0] !== 'Mara') { this.puff(2400, 2.5, 0.09, 0.14); this.tone(1250, 0.05, 0.04, null, 0.05); } this.speak(slug(e.line[1]), e.line[0] === 'Mara' ? 0.8 : 0.85); break;
       case 'lightOut': this.clip('fx_breaker', 0.9, null, 0.4); break;
+      case 'power': this.hum = true; this.clip('fx_breaker', 0.8, null, 0.4); this.tone(38, 2.4, 0.35, null, 0.3, 'sawtooth', 58); break;
+      case 'call': for (let k = 0; k < 5; k++) this.puff(1500 + k * 420, 3, 0.3, 0.12, null, k * 0.22); this.tone(1050, 0.12, 0.05, null, 0.1); this.tone(1050, 0.12, 0.05, null, 0.4); break;
       case 'crank': this.clip('fx_crank', 0.75, null, 0.1); break;
       case 'gate': this.clip('fx_gate', 0.9, null, 0.2); break;
       case 'pickup': if (e.n) { this.click(0, 2100, 0.35); this.click(0.09, 2700, 0.3); } break;
@@ -84,7 +90,7 @@ export class Sound {
   }
   update(dt: number, me: At, yaw: number, hp: number, fight: boolean, indoors: boolean) {
     const c = this.c; if (!c || c.state !== 'running') return; const l = c.listener, t = c.currentTime; if (l.positionX) { l.positionX.value = me.x; l.positionY.value = me.y; l.positionZ.value = me.z; l.forwardX.value = -Math.sin(yaw); l.forwardY.value = 0; l.forwardZ.value = -Math.cos(yaw); } else { l.setPosition(me.x, me.y, me.z); l.setOrientation(-Math.sin(yaw), 0, -Math.cos(yaw), 0, 1, 0); }
-    this.sea?.gain.setTargetAtTime(indoors ? 0.12 : 0.5, t, 0.4); this.pumps?.gain.setTargetAtTime(0.4 / (1 + (Math.hypot(me.x + 7, me.z - 0.4) / (indoors ? 6 : 2.2)) ** 2), t, 0.3); this.breath?.gain.setTargetAtTime(hp > 0 && hp < 45 ? 0.35 : 0, t, 0.4);
+    this.sea?.gain.setTargetAtTime((indoors ? 0.12 : 0.5) * (MISSION === 2 ? 0.35 : 1), t, 0.4); this.pumps?.gain.setTargetAtTime(0.4 / (1 + ((this.hum ? Math.hypot(me.x - PUMPS.x, me.z - PUMPS.z) : 1e6) / (indoors ? 6 : 2.2)) ** 2), t, 0.3); this.breath?.gain.setTargetAtTime(hp > 0 && hp < 45 ? 0.35 : 0, t, 0.4);
     if ((this.horn -= dt) <= 0) { this.horn = 42 + Math.random() * 25; this.clip('fx_horn', 0.5, { x: -118, y: 40, z: -205 }, 0.3, 1, 130); }
     this.wet.gain.setTargetAtTime(indoors ? 0.85 : 0.07, t, 0.15);
     this.tension.gain.setTargetAtTime(fight ? 0.85 : 0, t, fight ? 0.6 : 2.5); if (!this.dead) this.hush.frequency.setTargetAtTime(hp < 40 ? 900 + hp * 45 : 20000, t, 0.12);

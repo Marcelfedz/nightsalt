@@ -12,4 +12,4 @@ export const ending: Line[] = [['Keeper', 'That road climbs to the radio mast. T
 export const spotted: Line[] = [['Keeper', 'They\u2019ve seen you. Get behind the salt.', 2.8]];
 /** Keeper, when she stops answering. */
 export const silence: Line[] = [['Keeper', 'Mara? Mara, answer me.', 2.4], ['Keeper', 'Talk to me, Mara. Please.', 2.4], ['Keeper', 'No. Not here. Not yet.', 2.6]];
-export const title = 'Low Tide', when = '19:42';
+export const title = 'Low Tide', when = '19:42', go = 'Go ashore', lead = 'You are <b>Mara Voss</b>, rescue technician and former soldier. The island stopped answering this morning, and you are the only one who rowed out to ask why.';

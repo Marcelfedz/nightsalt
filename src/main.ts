@@ -14,11 +14,12 @@ import { Soldiers } from './render/soldiers.ts';
 import { Volume } from './render/volume.ts';
 import { SUN, World } from './render/world.ts';
 import { Game, type Event } from './sim/game.ts';
-import { inPan, type Box } from './sim/map.ts';
-import { silence, slug } from './sim/mission.ts';
+import { inPan, MISSION, START, type Box } from './sim/map.ts';
+import { ending, silence, slug } from './sim/mission.ts';
+import { SPOKEN } from './sim/spoken.ts';
 import { eye, idle, newPlayer, surfaceAt, type Input } from './sim/player.ts';
 import { floorAt, isGone, ray } from './sim/space.ts';
-import { spread } from './sim/weapon.ts';
+import { GUNS, spread } from './sim/weapon.ts';
 import { settings, Ui } from './ui.ts';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!, canvas = $<HTMLCanvasElement>('#view');
@@ -30,18 +31,22 @@ const sight = new Eye(); let cut = true, volume: Volume | null = null;
 const paint = () => { world.glow.value = volume && settings.air ? 1.9 : 1; if (volume && settings.air) volume.render(renderer, world.scene, camera, world.sun, world.lights, tick); else renderer.render(world.scene, camera); };
 const quality = new Quality(), fit = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * quality.value); renderer.setSize(innerWidth, innerHeight, false); volume?.size(renderer.domElement.width, renderer.domElement.height); camera.aspect = hands.camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); hands.camera.updateProjectionMatrix(); }; addEventListener('resize', fit);
 
-let game = new Game(), manual = false, playing = false, tick = 0, left = 0; const keys = new Set<string>(), mouse = { x: 0, y: 0, fire: false, aim: false, wheel: 0 }; let pick = 0;
+/** A new game. In the second mission she brings the guns she had, with the magazines full. */
+const begin = () => { const g = new Game(); if (MISSION === 2 && settings.kit) { for (const id of Object.keys(settings.kit) as (keyof typeof GUNS)[]) if (GUNS[id]) g.weapon.take(id, GUNS[id].mag, GUNS[id].full); g.arm(); } return g; };
+let game = begin(), manual = false, playing = false, tick = 0, left = 0; const keys = new Set<string>(), mouse = { x: 0, y: 0, fire: false, aim: false, wheel: 0 }; let pick = 0;
 addEventListener('keydown', (e) => { if (playing && !e.metaKey) e.preventDefault(); if (e.repeat) return; if (intro > 0.4 && playing) { land(); return; } keys.add(e.code); const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (n && playing) pick = +n[1]; }); addEventListener('wheel', (e) => { if (playing && Math.abs(e.deltaY) > 3 && performance.now() - mouse.wheel > 160) { mouse.wheel = performance.now(); pick = e.deltaY > 0 ? 10 : -10; } }, { passive: true }); addEventListener('keyup', (e) => keys.delete(e.code));
 const release = () => { keys.clear(); mouse.fire = mouse.aim = false; }; addEventListener('blur', release); addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => { if (playing) { mouse.x += e.movementX; mouse.y += e.movementY; } }); addEventListener('mousedown', (e) => { if (!playing) return; if (intro > 0.4) { land(); return; } if (dying && dying.t > 1.6) over = Math.min(over, 0.05); if (e.button === 0) mouse.fire = true; if (e.button === 2) mouse.aim = true; }); addEventListener('mouseup', (e) => { if (e.button === 0) mouse.fire = false; if (e.button === 2) mouse.aim = false; });
 const play = async () => { void sound.start(); try { await canvas.requestPointerLock(); } catch { /* the browser asks for a pause between locks */ } };
-const fresh = () => { intro = -1; rise(); sound.quiet(); cut = true; game = new Game(); world.lightOn = true; doors.backdoor = doors.gate = 0; soldiers.reset(); fx.ammo(game.taken); fx.loot(game.looted); ui.clear(); mark(); };
-const ui = new Ui({ play: () => { intro = 0; play(); }, volume: () => sound.volume(), again: () => { fresh(); play(); }, resume: () => { if (ui.screen === 'down') { cut = true; rise(); game.retry(); soldiers.reset(); fx.ammo(game.taken); fx.loot(game.looted); world.lightOn = game.stage < 2; ui.clear(); mark(); } play(); } });
+const fresh = () => { intro = -1; rise(); sound.quiet(); cut = true; game = begin(); lit(); doors.backdoor = doors.gate = 0; soldiers.reset(); fx.ammo(game.taken); fx.loot(game.looted); ui.clear(); mark(); };
+const ui = new Ui({ play: () => { intro = 0; play(); }, volume: () => sound.volume(), again: () => { fresh(); play(); }, resume: () => { if (ui.screen === 'down') { cut = true; rise(); game.retry(); soldiers.reset(); fx.ammo(game.taken); fx.loot(game.looted); lit(); ui.clear(); mark(); } play(); } });
 document.addEventListener('pointerlockchange', () => { playing = document.pointerLockElement === canvas; if (playing) { void sound.start(); ui.show('game'); } else { sound.stop(); release(); if (ui.screen === 'game' && !over) ui.show('pause'); } });
+/** What is lit at this point of the story. */
+const lit = () => { world.lightOn = MISSION === 2 || game.stage < 2; world.powered = MISSION === 1 || game.stage > 1; sound.hum = world.powered; };
 const doors: Record<string, number> = { backdoor: 0, gate: 0 }; let over = 0;
 const read = (): Input => { const k = (...c: string[]) => c.some((x) => keys.has(x)), s = 0.0021 * settings.look * (1 - (game.weapon.spec.zoom > 40 ? 0.78 : 0.4) * game.player.aim), i = { ...idle(), mx: +k('KeyD', 'ArrowRight') - +k('KeyA', 'ArrowLeft'), mz: +k('KeyW', 'ArrowUp') - +k('KeyS', 'ArrowDown'), yaw: mouse.x * s, pitch: mouse.y * s * (settings.invert ? -1 : 1), jump: k('Space'), crouch: k('KeyC', 'ControlLeft'), sprint: k('ShiftLeft'), fire: mouse.fire, aim: mouse.aim, reload: k('KeyR'), use: k('KeyE'), swap: pick }; mouse.x = mouse.y = pick = 0; return i; };
 
-const material = (b: Box | null, x: number, z: number) => !b ? (inPan(x, z) ? 'water' : z > 47 ? 'sand' : 'stone') : b.skin === 'salt' ? 'salt' : ['iron', 'container', 'rust', 'barrel', 'pump', 'panel', 'tower', 'gate', 'fence'].includes(b.skin) ? 'metal' : ['planks', 'crate', 'milcrate', 'oldcrate'].includes(b.skin) ? 'wood' : 'stone';
+const material = (b: Box | null, x: number, z: number) => !b ? (inPan(x, z) ? 'water' : z > 47 && MISSION === 1 ? 'sand' : 'stone') : b.skin === 'salt' ? 'salt' : ['iron', 'container', 'rust', 'barrel', 'pump', 'panel', 'tower', 'gate', 'fence', 'grate', 'rail', 'radio', 'dish'].includes(b.skin) ? 'metal' : ['planks', 'crate', 'milcrate', 'oldcrate'].includes(b.skin) ? 'wood' : 'stone';
 const V = (a: readonly number[]) => ({ x: a[0], y: a[1], z: a[2] }), side = new THREE.Vector3(), gunAt = new THREE.Vector3();
 /** Where the muzzle of the hands' own scene is in the world. */
 const muzzle = () => { const k = Math.tan(camera.fov * Math.PI / 360) / Math.tan(hands.camera.fov * Math.PI / 360); return gunAt.set(hands.muzzle.x * k, hands.muzzle.y * k, hands.muzzle.z).applyMatrix4(camera.matrixWorld); };
@@ -49,7 +54,7 @@ const whereIs = (id: string) => { const g = game.squad.guards.find((q) => q.id =
 /** Another guard in the fight, near enough to have seen it. */
 const mateOf = (id: string) => { const d = whereIs(id); return (d && game.squad.guards.find((q) => q.id !== id && q.mood === 'fight' && Math.hypot(q.x - d.x, q.z - d.z) < 22)?.id) ?? null; };
 function tell(e: Event) {
-  ui.tell(e); sound.tell(e, camera.position, surfaceAt, whereIs, mateOf); if (e.t === 'lightOut') world.lightOn = false; if (e.t === 'pickup') fx.ammo(game.taken); if (e.t === 'won') over = 13; if (e.t === 'hurt') wounder = { x: e.x, z: e.z }; if (e.t === 'fallen') die();
+  ui.tell(e); sound.tell(e, camera.position, surfaceAt, whereIs, mateOf); if (e.t === 'lightOut') world.lightOn = false; if (e.t === 'power') world.powered = true; if (e.t === 'pickup') fx.ammo(game.taken); if (e.t === 'won') over = ending.reduce((s, l) => s + (SPOKEN[slug(l[1])] ?? l[2]) + 0.4, 2.2); if (e.t === 'hurt') wounder = { x: e.x, z: e.z }; if (e.t === 'fallen') die();
   if (e.t === 'shot') { hands.shot(e.gun); const m = muzzle(); fx.flash(m); fx.tracer(m, V(e.to)); side.set(1, 0, 0).applyQuaternion(camera.quaternion); fx.casing(m.clone().addScaledVector(side, 0.03).add(new THREE.Vector3(0, 0, 0.25).applyQuaternion(camera.quaternion)), side, floorAt(game.player.x, game.player.y + 0.1, game.player.z, 0.2)); const k = material(e.box, e.to[0], e.to[2]); if (e.hit === 'guard') fx.impact(V(e.to), V(e.normal), 'stone', false); else if (e.hit !== 'air') { fx.impact(V(e.to), V(e.normal), k, k !== 'water' && k !== 'salt'); sound.impact(k, V(e.to)); } shake = 1; }
   if (e.t === 'guardShot') { soldiers.shot(e.id); const m = soldiers.muzzle(e.id, new THREE.Vector3()) ?? V(e.from); fx.flash(m, 9); fx.puff(m.x, m.y, m.z, { x: 0, y: 0, z: 0 }, { life: 0.05, size: 0.5, c: [1, 0.8, 0.45, 1] }); fx.tracer(m, V(e.to), 0xffc27a); if (!e.hit && (e.normal[0] || e.normal[1] || e.normal[2])) { fx.impact(V(e.to), V(e.normal), 'stone'); if (Math.hypot(e.to[0] - game.player.x, e.to[2] - game.player.z) < 9) sound.impact('stone', V(e.to)); } }
   if (e.t === 'rack' && e.gun === 'longshore') hands.rack(); if (e.t === 'taken') fx.loot(game.looted);
@@ -85,7 +90,7 @@ const land = () => { intro = -1; mara.hide(); introCard.hidden = true; $('#hud')
 let bagOpen = false, bot: import('./sim/bot.ts').Bot | null = null, shake = 0, prev = { x: 0, y: 0, z: 0 }; const mark = () => { const p = game.player; prev = { x: p.x, y: eye(p), z: p.z }; }; mark(); const v = new THREE.Vector3(), ahead = new THREE.Vector3(0, 0, -1), spot = new THREE.Vector3(), cross = $('#cross'), scope = $('#scope'), ammo = $('#ammo');
 function draw(dt: number, a = 1) {
   if (intro < 0) mara.hide();
-  const p = game.player; for (const e of game.take()) tell(e);
+  const p = game.player; for (const e of game.take()) tell(e); world.ferry.visible = MISSION === 2 && game.stage > 4;
   v.set(prev.x + (p.x - prev.x) * a, prev.y + (eye(p) - prev.y) * a, prev.z + (p.z - prev.z) * a); shake *= Math.exp(-dt * 14); camera.position.copy(v); camera.rotation.set(p.pitch + shake * 0.004, p.yaw, (Math.random() - 0.5) * shake * 0.004, 'YXZ'); const fov = FOV - game.weapon.spec.zoom * p.aim + (p.sprinting ? 4 : 0) + (p.slide > 0 ? 4 : 0); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 14); camera.updateProjectionMatrix(); } falling(dt); camera.updateMatrixWorld();
   soldiers.update(game, dt, v, ahead.set(0, 0, -1).applyQuaternion(camera.quaternion)); const open = world.sky.at(p.x, eye(p), p.z); if (cut) { sight.jump(open); cut = false; } renderer.toneMappingExposure = sight.look(open, dt); hands.light(open, ray(p.x, eye(p), p.z, SUN.x, SUN.y, SUN.z, 60).d < Infinity ? 0.06 : 1, dt); hands.update(game, Math.max(dt, 1e-3)); fx.update(dt, renderer.domElement.height / Math.tan(camera.fov * Math.PI / 360) / 2, (at) => sound.casing(at)); sound.update(dt, v, p.yaw, p.hp, game.squad.fighting, ray(p.x, eye(p), p.z, 0, 1, 0, 9).d < 9); if (world.update(dt, v, tick++)) renderer.shadowMap.needsUpdate = true;
   for (const id of ['backdoor', 'gate']) { const want = isGone(id) ? 1 : 0; if (doors[id] !== want) { doors[id] = want ? Math.min(1, doors[id] + dt * (id === 'gate' ? 0.35 : 1.4)) : 0; } world.setDoor(id, doors[id]); }
@@ -94,7 +99,7 @@ function draw(dt: number, a = 1) {
   wound.style.opacity = String(Math.min(1, (1 - p.hp / 100) * 1.15)); const w = game.weapon, gap = Math.round(spread(w, p) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2) + 3; cross.style.setProperty('--gap', `${gap}px`); cross.style.opacity = p.aim > 0.5 || w.reload > 0 || w.swap > 0 || p.sprinting ? '0' : '1'; const text = `${w.mag}/${w.reserve}`; ui.arms(game, keys.has('Tab') || bagOpen); scope.hidden = !hands.scoped;  if (ammo.dataset.v !== text) { ammo.dataset.v = text; ammo.innerHTML = `<b>${w.mag}</b> ${w.reserve}`; ammo.classList.toggle('low', w.mag < w.spec.mag * 0.35); }
 }
 /** Behind the title: the lighthouse from the pans, drifting slowly. */
-function title(t: number, dt: number) { v.set(-2.7 + Math.sin(t * 0.09) * 0.16, 1.3, 59.7); camera.position.copy(v); camera.rotation.set(0.045, 0.52 + Math.sin(t * 0.07) * 0.012, 0, 'YXZ'); if (camera.fov !== 44) { camera.fov = 44; camera.updateProjectionMatrix(); } mara.place(-3.15, 0, 56.7, 0.3); mara.update(dt); scene(dt); }
+function title(t: number, dt: number) { const hill = MISSION === 2; v.set(START.x + 0.3 + Math.sin(t * 0.09) * 0.16, 1.3, START.z + 2.7); camera.position.copy(v); camera.rotation.set(hill ? 0.13 : 0.045, (hill ? 0.12 : 0.52) + Math.sin(t * 0.07) * 0.012, 0, 'YXZ'); if (camera.fov !== 44) { camera.fov = 44; camera.updateProjectionMatrix(); } mara.place(START.x + (hill ? 0.62 : -0.15), 0, START.z - 0.3, 0.3); mara.update(dt); scene(dt); }
 /** The world from wherever the camera is, without hands: title, landing and end. */
 function scene(dt: number) { renderer.toneMappingExposure = 1; v.copy(camera.position); camera.updateMatrixWorld(); soldiers.update(game, dt, v, ahead.set(0, 0, -1).applyQuaternion(camera.quaternion)); fx.update(dt, renderer.domElement.height / Math.tan(camera.fov * Math.PI / 360) / 2); if (world.update(dt, v, tick++)) renderer.shadowMap.needsUpdate = true; renderer.info.reset(); renderer.clear(); paint(); }
 let last = performance.now();
@@ -110,6 +115,8 @@ Object.assign(window, { __night: {
   manual: (on: boolean) => { manual = on; }, place: (x: number, z: number, yaw = 0, pitch = 0, y = 0) => { cut = true; Object.assign(game.player, newPlayer({ x, z, yaw }), { pitch, y }); mark(); draw(0.016); }, draw,
   run: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) { mark(); game.step({ ...idle(), ...i }); draw(1 / 60); } }, game: () => game, hands, HOLD, air: (on: boolean) => { settings.air = on; }, bag: (on: boolean) => { bagOpen = on; }, level: () => sound.level(), hush: () => sound.quiet(), show: () => { ui.show('game'); }, over: () => { over = 0.1; }, fresh, dying: () => dying?.t ?? -1, world, renderer, soldiers, fx, res: (q: number) => { quality.value = q; fit(); }, intro: (t?: number) => { if (t !== undefined) { intro = t; arrive(0.016); scene(0.016); } return intro; },
   /** Lets the test bot play n steps, or until something of this kind happens. */
+  /** Sends the bot up the stairs, once. */
+  climb: () => { const c = game.objective?.climb; if (c && bot && !bot.trail.length) bot.trail = c.map(([x, z]) => ({ x, z })); },
   bot: async (n: number, x: number, z: number, until = '', use = false, every = 1) => { const { Bot, GOOD } = await import('./sim/bot.ts'); bot ??= new Bot(GOOD); bot.go(x, z); bot.use = use; for (let k = 0; k < n; k++) { mark(); const i = bot.input(game), o = game.objective; if (i.use && o) i.yaw = -Math.max(-0.1, Math.min(0.1, Math.atan2(Math.sin(Math.atan2(-(o.at.x - game.player.x), -(o.at.z - game.player.z)) - game.player.yaw), Math.cos(Math.atan2(-(o.at.x - game.player.x), -(o.at.z - game.player.z)) - game.player.yaw)))); game.step(i); const hit = until && game.events.some((e) => e.t === until); if (hit || k % every === every - 1) draw(every / 60); if (hit) return true; } return false; },
   state: () => { const p = game.player; return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, h: p.h, aim: p.aim, hp: p.hp, moods: game.squad.guards.map((g) => g.mood), screen: ui.screen, played: { ...sound.played }, stage: game.stage, won: game.won, time: game.time, mag: game.weapon.mag, reserve: game.weapon.reserve, gun: game.weapon.now, owned: game.weapon.owned, playing, quality: quality.value, exposure: renderer.toneMappingExposure, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
 } });

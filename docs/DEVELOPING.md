@@ -10,7 +10,9 @@ Read this before changing anything. The story is in [STORY.md](STORY.md).
 | `src/render` | Draws it. `world.ts` dresses the level, `town.ts` roofs and quay, `coast.ts` island, sea and grass, `gun.ts` hands and guns, `soldiers.ts` guards, `mara.ts` the title and the landing, `fall.ts` dying, `volume.ts` light in the air and the final picture, `patch.ts` additions to three's material. |
 | `src/audio.ts`, `src/ui.ts`, `src/main.ts` | Sound, screens, and the loop that joins everything. |
 
-The level is a list of upright boxes in `src/sim/map.ts`: they stop bodies and bullets, and the renderer decides what each one looks like by its `skin`. `src/sim/land.ts` is one function that says how high the island is anywhere; the ground, the sea, the rocks and the plants all read it.
+A mission is two files of data: `src/sim/level2.ts` (the place) and `src/sim/story2.ts` (what happens and what is said), written with the vocabulary of `build.ts` and `script.ts`. `map.ts` and `mission.ts` hand out the ones being played, chosen once at the start: `?mission=2` in the browser, `NIGHTSALT_MISSION=2` in Node. Mission 2 stands on the same island, `HILL` metres higher, so the renderer draws mission 1 below it.
+
+A level is a list of upright boxes: they stop bodies and bullets, and the renderer decides what each one looks like by its `skin`. `src/sim/land.ts` is one function that says how high the island is anywhere; the ground, the sea, the rocks and the plants all read it.
 
 ## After changing
 
@@ -36,3 +38,5 @@ The level is a list of upright boxes in `src/sim/map.ts`: they stop bodies and b
 - When a gun does not aim straight, measure the model from behind first: the submachine gun leaned three degrees.
 - Guards' routes start at their real position, not at the middle of the nearest square.
 - Weapons have real looks and invented names; no blood.
+- `node tools/parts.mjs <mission> x:z:yaw` says what each part of a scene costs. Look at what else is using the graphics card first: another game open makes every number useless and can even crash the test tab.
+- `scripts/voices.mjs` writes every recording again even if only one is new: `git checkout -- public/assets/voice` puts the old ones back.

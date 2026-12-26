@@ -17,4 +17,4 @@ export interface Stage {
   climb?: [number, number][];
    from: Way; say: Line[];
 }
-export interface Story { stages: Stage[]; ending: Line[]; spotted: Line[]; silence: Line[]; title: string; when: string }
+export interface Story { stages: Stage[]; ending: Line[]; spotted: Line[]; silence: Line[]; title: string; when: string; /** The title page: who and why, and the button. */ lead: string; go: string }

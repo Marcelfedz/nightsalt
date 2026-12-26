@@ -2,7 +2,7 @@
 import { DECK, MAST, STAIRS } from './level2.ts';
 import type { Line, Stage } from './script.ts';
 export { silence } from './story1.ts';
-export const title = 'Dead Air', when = '21:10';
+export const title = 'Dead Air', when = '21:10', go = 'Climb the hill', lead = 'The harbour light is out and nobody knows <b>Mara Voss</b> is here. On the hill behind the salt works there is a transmitter. One call would be enough.';
 export const stages: Stage[] = [
   { goal: 'Climb to the radio station', at: { x: 30, y: 3, z: -119 }, zone: [8, 84, -141, -118.6], stand: [30.25, -120.25], from: { x: 30, z: -101, yaw: 0 }, say: [
     ['Mara', 'There\u2019s a transmitter up there. I can call the mainland.', 3.2], ['Keeper', 'And they would hear you before anybody else did.', 3], ['Mara', 'Then I\u2019ll be quick.', 1.6], ['Keeper', 'The station has no power. The generator is in the concrete hut, halfway up.', 4]] },
@@ -17,5 +17,5 @@ export const stages: Stage[] = [
   { goal: 'Climb the mast and put out the red light', at: { x: MAST.x - 1.6, y: 3.6 + DECK + 1.2, z: MAST.z + 2.5 }, hold: { seconds: 1.8, text: 'Hold E to cut the light', reach: 2.2 }, then: { event: 'lightOut' }, climb: STAIRS, stand: STAIRS[0], from: { x: 32.4, z: -161.4, yaw: 3.1 }, say: [
     ['Mara', 'Merrow, this is the island. Go ahead.', 2.4], ['Ferry', 'Island, Merrow. Two hundred aboard, and we pass you at dawn. Your harbour light is dark. Can you confirm?', 6.4], ['Mara', 'Merrow, listen to me, do not\u2026', 2], ['Ferry', 'You are breaking up, island. Say again?', 2.6], ['Keeper', 'That was them, Mara. They can sound like anybody. Do not answer it again.', 4.4], ['Mara', 'You said nobody sails tonight.', 2], ['Keeper', 'And nobody does. Put out that red light and get off the hill.', 3.6]] },
 ];
-export const ending: Line[] = [['Mara', 'There are lights on the water. Far out.', 2.8], ['Keeper', 'Fishing boats.', 1.6], ['Mara', 'You said nobody sails tonight.', 2], ['Keeper', 'Go down to the port, Mara. Crane nine. I will explain it there.', 4]];
+export const ending: Line[] = [['Mara', 'There are lights on the water. Far out.', 2.8], ['Keeper', 'Fishing boats.', 1.6], ['Mara', 'Two hundred aboard, she said.', 2.2], ['Keeper', 'Go down to the port, Mara. Crane nine. I will explain it there.', 4]];
 export const spotted: Line[] = [['Keeper', 'So much for quick. Use the walls.', 2.4]];
