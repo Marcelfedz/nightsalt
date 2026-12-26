@@ -4,8 +4,8 @@ export type GunId = 'kestrel' | 'vesper' | 'warden' | 'longshore';
 export interface Gun { name: string; kind: string; auto: boolean; mag: number; gap: number; body: number; head: number; leg: number; hip: number; aimed: number; bloom: number; kick: number; reload: number; empty: number; range: number; ads: number; walk: number; zoom: number; box: number; full: number; start: number; bolt?: number }
 export const GUNS: Record<GunId, Gun> = {
   kestrel: { name: 'Kestrel 9', kind: 'Pistol', auto: false, mag: 10, gap: 0.135, body: 40, head: 120, leg: 27, hip: 0.021, aimed: 0.0022, bloom: 0.014, kick: 0.021, reload: 1.5, empty: 1.85, range: 120, ads: 0.16, walk: 1, zoom: 20, box: 20, full: 80, start: 40 },
-  vesper: { name: 'Vesper 45', kind: 'Submachine gun', auto: true, mag: 25, gap: 0.095, body: 27, head: 70, leg: 18, hip: 0.024, aimed: 0.0055, bloom: 0.0075, kick: 0.0115, reload: 1.9, empty: 2.35, range: 90, ads: 0.19, walk: 0.97, zoom: 18, box: 25, full: 125, start: 25 },
-  warden: { name: 'Warden 5', kind: 'Rifle', auto: true, mag: 24, gap: 0.1, body: 38, head: 115, leg: 26, hip: 0.034, aimed: 0.002, bloom: 0.0085, kick: 0.0145, reload: 2, empty: 2.5, range: 160, ads: 0.24, walk: 0.93, zoom: 26, box: 24, full: 120, start: 48 },
+  vesper: { name: 'Vesper 45', kind: 'Submachine gun', auto: true, mag: 25, gap: 0.095, body: 27, head: 70, leg: 18, hip: 0.024, aimed: 0.0028, bloom: 0.0055, kick: 0.0082, reload: 1.9, empty: 2.35, range: 90, ads: 0.19, walk: 0.97, zoom: 18, box: 25, full: 125, start: 25 },
+  warden: { name: 'Warden 5', kind: 'Rifle', auto: true, mag: 24, gap: 0.1, body: 38, head: 115, leg: 26, hip: 0.034, aimed: 0.002, bloom: 0.007, kick: 0.012, reload: 2, empty: 2.5, range: 160, ads: 0.24, walk: 0.93, zoom: 26, box: 24, full: 120, start: 48 },
   longshore: { name: 'Longshore', kind: 'Bolt-action rifle', auto: false, mag: 5, gap: 1.25, body: 115, head: 300, leg: 70, hip: 0.06, aimed: 0.0004, bloom: 0, kick: 0.05, reload: 2.6, empty: 2.9, range: 200, ads: 0.3, walk: 0.9, zoom: 54, box: 5, full: 25, start: 10, bolt: 0.42 },
 };
 export const SLOTS = Object.keys(GUNS) as GunId[], SWAP = 0.5;
