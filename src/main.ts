@@ -11,7 +11,7 @@ import { World } from './render/world.ts';
 import { Game, type Event } from './sim/game.ts';
 import { inPan, type Box } from './sim/map.ts';
 import { eye, idle, newPlayer, surfaceAt, type Input } from './sim/player.ts';
-import { floorAt, isGone } from './sim/space.ts';
+import { floorAt, isGone, ray } from './sim/space.ts';
 import { spread } from './sim/weapon.ts';
 import { settings, Ui } from './ui.ts';
 
@@ -37,7 +37,7 @@ const V = (a: readonly number[]) => ({ x: a[0], y: a[1], z: a[2] }), side = new 
 /** Where the muzzle of the hands' own scene is in the world. */
 const muzzle = () => { const k = Math.tan(camera.fov * Math.PI / 360) / Math.tan(hands.camera.fov * Math.PI / 360); return gunAt.set(hands.muzzle.x * k, hands.muzzle.y * k, hands.muzzle.z).applyMatrix4(camera.matrixWorld); };
 function tell(e: Event) {
-  ui.tell(e); sound.tell(e, camera.position, surfaceAt, game.weapon.mag); if (e.t === 'lightOut') world.lightOn = false; if (e.t === 'pickup') fx.ammo(game.taken); if (e.t === 'won') over = 13; if (e.t === 'fallen') over = 1.6;
+  ui.tell(e); sound.tell(e, camera.position, surfaceAt); if (e.t === 'lightOut') world.lightOn = false; if (e.t === 'pickup') fx.ammo(game.taken); if (e.t === 'won') over = 13; if (e.t === 'fallen') over = 1.6;
   if (e.t === 'shot') { hands.shot(); const m = muzzle(); fx.flash(m); fx.tracer(m, V(e.to)); side.set(1, 0, 0).applyQuaternion(camera.quaternion); fx.casing(m.clone().addScaledVector(side, 0.03).add(new THREE.Vector3(0, 0, 0.25).applyQuaternion(camera.quaternion)), side, floorAt(game.player.x, game.player.y + 0.1, game.player.z, 0.2)); const k = material(e.box, e.to[0], e.to[2]); if (e.hit === 'guard') fx.impact(V(e.to), V(e.normal), 'stone', false); else if (e.hit !== 'air') { fx.impact(V(e.to), V(e.normal), k, k !== 'water' && k !== 'salt'); sound.impact(k, V(e.to)); } shake = 1; }
   if (e.t === 'guardShot') { soldiers.shot(e.id); const m = soldiers.muzzle(e.id, new THREE.Vector3()) ?? V(e.from); fx.flash(m, 9); fx.puff(m.x, m.y, m.z, { x: 0, y: 0, z: 0 }, { life: 0.05, size: 0.5, c: [1, 0.8, 0.45, 1] }); fx.tracer(m, V(e.to), 0xffc27a); if (!e.hit && (e.normal[0] || e.normal[1] || e.normal[2])) { fx.impact(V(e.to), V(e.normal), 'stone'); if (Math.hypot(e.to[0] - game.player.x, e.to[2] - game.player.z) < 9) sound.impact('stone', V(e.to)); } }
   if (e.t === 'guardHit') marker(e.dead, e.head);
@@ -52,7 +52,7 @@ let bot: import('./sim/bot.ts').Bot | null = null, shake = 0, prev = { x: 0, y: 
 function draw(dt: number, a = 1) {
   const p = game.player; for (const e of game.take()) tell(e);
   v.set(prev.x + (p.x - prev.x) * a, prev.y + (eye(p) - prev.y) * a, prev.z + (p.z - prev.z) * a); shake *= Math.exp(-dt * 14); camera.position.copy(v); camera.rotation.set(p.pitch + shake * 0.004, p.yaw, (Math.random() - 0.5) * shake * 0.004, 'YXZ'); const fov = FOV - 20 * p.aim + (p.sprinting ? 4 : 0) + (p.slide > 0 ? 4 : 0); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 14); camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
-  soldiers.update(game, dt, v); hands.update(game, Math.max(dt, 1e-3)); fx.update(dt, renderer.domElement.height / Math.tan(camera.fov * Math.PI / 360) / 2, (at) => sound.casing(at)); sound.update(dt, v, p.yaw, p.hp, game.squad.fighting); if (world.update(dt, v, tick++)) renderer.shadowMap.needsUpdate = true;
+  soldiers.update(game, dt, v); hands.update(game, Math.max(dt, 1e-3)); fx.update(dt, renderer.domElement.height / Math.tan(camera.fov * Math.PI / 360) / 2, (at) => sound.casing(at)); sound.update(dt, v, p.yaw, p.hp, game.squad.fighting, ray(p.x, eye(p), p.z, 0, 1, 0, 9).d < 9); if (world.update(dt, v, tick++)) renderer.shadowMap.needsUpdate = true;
   for (const id of ['backdoor', 'gate']) { const want = isGone(id) ? 1 : 0; if (doors[id] !== want) { doors[id] = want ? Math.min(1, doors[id] + dt * (id === 'gate' ? 0.35 : 1.4)) : 0; } world.setDoor(id, doors[id]); }
   const o = game.objective; if (o) { spot.set(o.at.x, o.at.y, o.at.z).applyMatrix4(camera.matrixWorldInverse); const front = spot.z < 0, far = Math.hypot(o.at.x - p.x, o.at.z - p.z); spot.applyMatrix4(camera.projectionMatrix); ui.update(game, { x: spot.x / 2 + 0.5, y: 0.5 - spot.y / 2, front, far }); } else ui.update(game, null);
   renderer.info.reset(); renderer.clear(); renderer.render(world.scene, camera); renderer.clearDepth(); renderer.render(hands.scene, hands.camera);

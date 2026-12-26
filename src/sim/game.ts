@@ -4,9 +4,9 @@ import { atGate, ending, spotted, stages, YARD, type Line } from './mission.ts';
 import { ray, setGone } from './space.ts';
 import { eye, newPlayer, walk, type Input, type Player, type Step } from './player.ts';
 import { hitGuard, Squad, type Guard, type GuardEvent } from './guard.ts';
-import { forward, kick, KESTREL, newWeapon, spread, weaponStep, type Weapon } from './weapon.ts';
+import { forward, kick, KESTREL, newWeapon, spread, weaponStep, type Cue, type Weapon } from './weapon.ts';
 export type V3 = [number, number, number];
-export type Event = (Step & { t: 'move' }) | { t: 'shot'; from: V3; to: V3; normal: V3; box: Box | null; hit: 'wall' | 'ground' | 'air' | 'guard' } | { t: 'dry' | 'reload' | 'loaded' } | GuardEvent
+export type Event = (Step & { t: 'move' }) | { t: 'shot'; from: V3; to: V3; normal: V3; box: Box | null; hit: 'wall' | 'ground' | 'air' | 'guard' } | { t: 'dry' | 'reload' | 'loaded' | Cue } | GuardEvent
   | { t: 'radio'; line: Line } | { t: 'goal'; text: string } | { t: 'lightOut' | 'checkpoint' | 'gate' | 'won' | 'back' | 'crank' } | { t: 'pickup'; n: number }
   | { t: 'guardHit'; id: string; head: boolean; dead: boolean } | { t: 'hurt'; x: number; z: number } | { t: 'fallen' };
 /** Rounds she can carry besides the magazine. */
