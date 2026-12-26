@@ -17,10 +17,10 @@ const HOLD: Record<GunId, Hold> = {
 interface Rig { gun: THREE.Group; hold: Hold; tip: THREE.Object3D; slide: THREE.Object3D[]; mag: THREE.Object3D[]; spin: THREE.Object3D[]; dot: THREE.Sprite | null }
 export class Hands {
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(46, 1, 0.01, 8); muzzle = new THREE.Vector3(); scoped = false;
-  private rig = new THREE.Group(); private rigs = {} as Record<GunId, Rig>; private hands = {} as Record<Hold['hands'], { tilt: THREE.Group; left: THREE.Object3D }>; private flash!: THREE.Sprite; private flashLight = new THREE.PointLight(0xffb060, 0, 3, 2); private key = new THREE.DirectionalLight(0xffc29a, 2.2);
+  private rig = new THREE.Group(); private rigs = {} as Record<GunId, Rig>; private hands = {} as Record<Hold['hands'], { tilt: THREE.Group; left: THREE.Object3D }>; private flash!: THREE.Sprite; private flashLight = new THREE.PointLight(0xffb060, 0, 3, 2); private fill = new THREE.HemisphereLight(0xb9b4d8, 0x4a3c3a, 0.5); private key = new THREE.DirectionalLight(0xffc29a, 2.2);
   private sway = new THREE.Vector2(); private last = { yaw: 0, pitch: 0 }; private bob = 0; private pace = 0; private run = 0; private back = 0; private backV = 0; private fire = 0; private land = 0; private dip = 0; private racked = 9;
   async build(load: Load, env: THREE.Texture) {
-    this.scene.environment = env; this.scene.environmentIntensity = 0.7; this.key.position.copy(SUN); this.scene.add(this.key, this.key.target, this.rig, this.flashLight, new THREE.HemisphereLight(0xb9b4d8, 0x4a3c3a, 0.5));
+    this.scene.environment = env; this.scene.environmentIntensity = 0.7; this.key.position.copy(SUN); this.scene.add(this.key, this.key.target, this.rig, this.flashLight, this.fill);
     await Promise.all([...(['arms', 'rifle_arms'] as const).map(async (n) => {
       const a = (await load(n)).scene, arms = new THREE.Group(), tilt = new THREE.Group(); arms.add(a); let left = a.getObjectByName('LeftArmMesh')!; if (left.parent !== a) left = left.parent!; left.userData.at = left.position.clone();
       // drop the wrists behind the gun, turning the arms about the grip, so they do not cover the sights
@@ -44,6 +44,9 @@ export class Hands {
       renderer.setRenderTarget(target); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(this.scene, cam); renderer.readRenderTargetPixels(target, 0, 0, w, h, pixels); const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext('2d')!, im = x.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(pixels.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); x.putImageData(im, 0, 0); out[id] = cv.toDataURL(); this.rig.add(g); g.position.copy(p); g.rotation.y = r; if (d) d.visible = true; }
     renderer.setRenderTarget(null); renderer.setClearColor(0, 1); target.dispose(); this.scene.remove(lamp); this.rig.visible = old; return out;
   }
+  /** How much sky and sun reach the hands. */
+  private lit = { sky: 1, sun: 1 };
+  light(sky: number, sun: number, dt: number) { const k = 1 - Math.exp(-dt * 6); this.lit.sky += (sky - this.lit.sky) * k; this.lit.sun += (sun - this.lit.sun) * k; this.scene.environmentIntensity = 0.08 + 0.62 * this.lit.sky; this.fill.intensity = 0.1 + 0.4 * this.lit.sky; this.key.intensity = 2.2 * this.lit.sun; }
   update(game: Game, dt: number) {
     const p = game.player, w = game.weapon, r = this.rigs[w.now], H = r.hold, v = Math.hypot(p.vx, p.vz), damp = (k: number) => 1 - Math.exp(-k * dt), aim = ease(p.aim); for (const id of SLOTS) this.rigs[id].gun.visible = id === w.now; for (const n of ['arms', 'rifle_arms'] as const) this.hands[n].tilt.visible = H.hands === n;
     this.scoped = w.now === 'longshore' && p.aim > 0.92; this.rig.visible = !this.scoped;

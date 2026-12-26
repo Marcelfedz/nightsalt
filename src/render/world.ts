@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { detail, NOISE, patch, swap } from './patch.ts';
+import { detail, NOISE, patch, Sky, swap } from './patch.ts';
 import { boxes, lamps, mounds, pans, type Box, type Skin } from '../sim/map.ts';
 
 export const SUN = new THREE.Vector3(-0.66, 0.3, -0.72).normalize();
@@ -44,11 +44,11 @@ function noiseTexture() { // tiling waves as a normal map, for the sea and the r
 export class World {
   scene = new THREE.Scene(); sun = new THREE.DirectionalLight(0xffb98f, 2.1); env!: THREE.Texture;
   private lights: THREE.PointLight[] = []; private time = { value: 0 }; private sea!: THREE.MeshStandardMaterial; private beams: THREE.Object3D[] = []; private harbour = new THREE.Group(); private doors = new Map<string, THREE.Object3D>(); private glows: { s: THREE.Sprite; i: number }[] = []; private panelLamp!: THREE.MeshBasicMaterial;
-  lightOn = true; private fade = 1; private salt2!: { n: THREE.Texture; c: THREE.Texture };
+  lightOn = true; sky = new Sky(); private fade = 1; private salt2!: { n: THREE.Texture; c: THREE.Texture };
 
   async build(renderer: THREE.WebGLRenderer, load: Load) {
     aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); const s = this.scene;
-    const [hdr, sky, ...props] = await Promise.all([new HDRLoader().loadAsync('assets/sky.hdr'), tex.loadAsync('assets/sky.webp'), ...['wooden_crate_02', 'wooden_military_crate', 'old_military_crate', 'barrel_03', 'concrete_road_barrier_02'].map(load)]) as [THREE.DataTexture, THREE.Texture, ...GLTF[]];
+    const [, hdr, sky, ...props] = await Promise.all([this.sky.load(), new HDRLoader().loadAsync('assets/sky.hdr'), tex.loadAsync('assets/sky.webp'), ...['wooden_crate_02', 'wooden_military_crate', 'old_military_crate', 'barrel_03', 'concrete_road_barrier_02'].map(load)]) as [void, THREE.DataTexture, THREE.Texture, ...GLTF[]];
     const pm = new THREE.PMREMGenerator(renderer); hdr.mapping = sky.mapping = THREE.EquirectangularReflectionMapping; this.env = pm.fromEquirectangular(hdr).texture; hdr.dispose(); pm.dispose();
     // the glow of the picture sits at 47 degrees; turn it to where our sun is
     const turn = Math.atan2(SUN.x, SUN.z) - Math.atan2(0.683, 0.73); sky.colorSpace = THREE.SRGBColorSpace; s.background = sky; s.environment = this.env; s.backgroundRotation.y = s.environmentRotation.y = turn; s.backgroundIntensity = 0.8; s.environmentIntensity = 0.62;
@@ -57,6 +57,8 @@ export class World {
     for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.7); this.lights.push(l); s.add(l); }
     this.ground(); this.boxes(); this.props(props); this.salt(); this.towers(); this.far(); this.lamps();
   }
+  /** Once everything is in the scene: every lit material learns how much sky it sees. */
+  shade() { const done = new Set<THREE.Material>(); this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; for (const x of Array.isArray(m) ? m : m ? [m] : []) if (x instanceof THREE.MeshStandardMaterial && !done.has(x)) { done.add(x); patch(x, this.sky.patch()); } }); }
   private mesh(g: THREE.BufferGeometry | THREE.BufferGeometry[], m: THREE.Material, cast = true, to: THREE.Object3D = this.scene) { const o = new THREE.Mesh(Array.isArray(g) ? mergeGeometries(g)! : g, m); o.castShadow = cast; o.receiveShadow = true; to.add(o); return o; }
 
   private ground() {

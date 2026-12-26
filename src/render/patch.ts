@@ -1,5 +1,6 @@
 /** Small additions to three's standard material that can be stacked on the same material. */
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { AO } from '../sim/aogrid.ts';
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
 export interface Patch { key: string; run: (s: Shader) => void }
 export const swap = (code: string, chunk: string, extra: string, where: 'after' | 'before' | 'instead' = 'after') => { const c = `#include <${chunk}>`; if (!code.includes(c)) throw new Error(`no ${chunk} in the shader`); return code.replace(c, where === 'after' ? `${c}\n${extra}` : where === 'before' ? `${extra}\n${c}` : extra); };
@@ -14,3 +15,18 @@ export const weave = (map: THREE.Texture, scale: number, bump: number): Patch =>
   s.uniforms.weaveMap = { value: map }; s.vertexShader = swap(swap(s.vertexShader, 'common', 'varying vec3 vRest; varying vec3 vRestN;'), 'begin_vertex', 'vRest = position; vRestN = normal;');
   s.fragmentShader = swap(swap(swap(s.fragmentShader, 'common', `varying vec3 vRest; varying vec3 vRestN; uniform sampler2D weaveMap;\nfloat weaveAt() { vec3 w = pow(abs(normalize(vRestN)), vec3(4.)); w /= w.x + w.y + w.z; vec3 p = vRest * ${scale.toFixed(3)}; return texture2D(weaveMap, p.yz).r * w.x + texture2D(weaveMap, p.xz).r * w.y + texture2D(weaveMap, p.xy).r * w.z; }\nfloat weaveH;`), 'map_fragment', 'weaveH = weaveAt(); diffuseColor.rgb *= .62 + .76 * weaveH;'), 'normal_fragment_maps', `{ vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition), r1 = cross(b, normal), r2 = cross(normal, a); float det = dot(a, r1) * faceDirection; vec2 g = vec2(dFdx(weaveH), dFdy(weaveH)) * ${bump.toFixed(4)} * smoothstep(16., 3., length(vViewPosition)); normal = normalize(abs(det) * normal - sign(det) * (g.x * r1 + g.y * r2)); }`);
 } });
+
+/** World position and normal of the pixel, from what the standard material already has. */
+const WHERE = 'mat3 toWorld = transpose(mat3(viewMatrix)); vec3 atW = cameraPosition - toWorld * vViewPosition, upW = normalize(toWorld * normal);';
+/** Baked sky visibility (scripts/bake.mjs): how much of the ambient light reaches each place. */
+export class Sky {
+  map = { value: null as THREE.Data3DTexture | null }; private open = 1; private data!: Uint8Array;
+  async load() {
+    const b = await createImageBitmap(await (await fetch('assets/ao.webp')).blob(), { colorSpaceConversion: 'none' }), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(b, 0, 0); const p = x.getImageData(0, 0, b.width, b.height).data; this.data = new Uint8Array(b.width * b.height); for (let i = 0; i < this.data.length; i++) this.data[i] = p[i * 4]; b.close();
+    const t = new THREE.Data3DTexture(this.data as Uint8Array<ArrayBuffer>, AO.nx, AO.ny, AO.nz); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; this.map.value = t; this.open = this.raw(0, 1, -20);
+  }
+  private raw(x: number, y: number, z: number) { const i = Math.floor((x - AO.x) / AO.cell), j = Math.floor(y / AO.cell), k = Math.floor((z - AO.z) / AO.cell); return i < 0 || j < 0 || k < 0 || i >= AO.nx || j >= AO.ny || k >= AO.nz ? 1 : this.data[(k * AO.ny + j) * AO.nx + i] / 255; }
+  /** 0 in a closed room, 1 under the open sky. */
+  at(x: number, y: number, z: number) { return Math.min(1, this.raw(x, y, z) / this.open); }
+  patch = (): Patch => ({ key: 'sky', run: (s) => { s.uniforms.skyMap = this.map; s.fragmentShader = swap(swap(s.fragmentShader, 'common', 'precision highp sampler3D; uniform sampler3D skyMap;'), 'aomap_fragment', `{ ${WHERE} vec3 q = (atW + upW * .33 - vec3(${AO.x.toFixed(3)}, 0., ${AO.z.toFixed(3)})) / vec3(${(AO.nx * AO.cell).toFixed(3)}, ${(AO.ny * AO.cell).toFixed(3)}, ${(AO.nz * AO.cell).toFixed(3)}); vec3 o = abs(q - .5); float sky = clamp(texture(skyMap, q).r / ${this.open.toFixed(3)}, 0., 1.); sky = mix(sky, 1., smoothstep(.485, .5, max(o.x, max(o.y, o.z)))); sky = .12 + .88 * pow(sky, 1.2); reflectedLight.indirectDiffuse *= sky; reflectedLight.indirectSpecular *= sky; }`); } });
+}
