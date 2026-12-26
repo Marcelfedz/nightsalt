@@ -15,6 +15,7 @@ export class Bot {
   input(g: Game): Input {
     const p = g.player, i = idle(), s = this.skill, t = g.time, y = eye(p), seen = (q: Guard) => { const h = q.y + height(q); return sees(p.x, y, p.z, q.x, h - 0.45, q.z) || sees(p.x, y, p.z, q.x, h - 0.14, q.z); };
     let best: Guard | null = null, bd = 42; for (const q of g.squad.alive) { const d = Math.hypot(q.x - p.x, q.z - p.z) - (q === this.target ? 3 : 0); if (d < bd && seen(q)) { bd = d; best = q; } }
+    const near = this.goal && Math.hypot(this.goal.x - p.x, this.goal.z - p.z) < 0.8; if (best && ((this.use && near && best.mood !== 'fight') || !(g.weapon.mag + g.weapon.reserve))) best = null; // nothing to shoot with, or something better to do
     if (best !== this.target) { this.target = best; this.since = t; this.ex = (g.rnd() - 0.5) * s.miss * 6; this.ey = (g.rnd() - 0.5) * s.miss * 4; }
     if (p.hp < 45 && !this.retreat) { const foes = g.squad.alive.filter((q) => q.mood === 'fight'); this.retreat = hides.map((h) => ({ h, d: Math.hypot(h.x - p.x, h.z - p.z) })).filter(({ h, d }) => d < 14 && !foes.some((q) => sees(q.x, q.y + 1.6, q.z, h.x, 0.9, h.z))).sort((a, b) => a.d - b.d)[0]?.h ?? null; this.route = []; this.plan = 0; }
     if (this.retreat && p.hp > 88) { this.retreat = null; this.route = []; this.plan = 0; }

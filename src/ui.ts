@@ -1,0 +1,33 @@
+/** Everything on top of the picture: title, pause, radio, objective, marker, prompts and the end card. */
+import type { Event, Game } from './sim/game.ts';
+const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+export interface Settings { look: number; volume: number; invert: boolean; best: number }
+const KEY = 'nightsalt.v1'; export const settings: Settings = { look: 1, volume: 0.8, invert: false, best: 0 };
+try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* a broken save is not worth a crash */ }
+export const store = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private windows may refuse */ } };
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export type Screen = 'title' | 'game' | 'pause' | 'down' | 'end';
+export class Ui {
+  screen: Screen = 'title'; private radio = $('#radio'); private goal = $('#goal'); private mark = $('#mark'); private prompt = $('#prompt'); private note = $('#note'); private timers = new Map<HTMLElement, number>();
+  constructor(act: { play: () => void; resume: () => void; again: () => void; volume: () => void }) {
+    $('#go').addEventListener('click', act.play); $('#resume').addEventListener('click', act.resume); $('#restart').addEventListener('click', act.again); $('#replay').addEventListener('click', act.again); $('#rise').addEventListener('click', act.resume);
+    const look = $<HTMLInputElement>('#look'), volume = $<HTMLInputElement>('#volume'), invert = $<HTMLInputElement>('#invert'); look.value = String(settings.look); volume.value = String(settings.volume); invert.checked = settings.invert;
+    look.addEventListener('input', () => { settings.look = +look.value; store(); }); volume.addEventListener('input', () => { settings.volume = +volume.value; store(); act.volume(); }); invert.addEventListener('change', () => { settings.invert = invert.checked; store(); }); this.show('title');
+  }
+  show(s: Screen) { this.screen = s; document.body.dataset.screen = s; for (const n of ['title', 'pause', 'down', 'end']) $(`#${n}`).hidden = n !== s; $('#hud').hidden = s !== 'game'; const f = $(`#${s} button`); if (s !== 'game') f?.focus(); }
+  private flash(e: HTMLElement, s: number) { e.classList.add('on'); clearTimeout(this.timers.get(e)); this.timers.set(e, window.setTimeout(() => e.classList.remove('on'), s * 1000)); }
+  clear() { for (const e of [this.radio, this.goal, this.note]) e.classList.remove('on'); }
+  tell(e: Event) {
+    if (e.t === 'radio') { this.radio.dataset.who = e.line[0]; this.radio.querySelector('b')!.textContent = e.line[0]; this.radio.querySelector('span')!.textContent = e.line[1]; this.flash(this.radio, e.line[2]); }
+    if (e.t === 'goal') { this.goal.textContent = e.text; this.flash(this.goal, 7); } if (e.t === 'checkpoint') { this.note.textContent = 'Checkpoint'; this.flash(this.note, 1.8); } if (e.t === 'pickup' && e.n) { this.note.textContent = `+${e.n} rounds`; this.flash(this.note, 1.4); }
+  }
+  /** `at` is the objective on screen: 0..1 from the left and top, `front` false when it is behind. */
+  update(game: Game, at: { x: number; y: number; front: boolean; far: number } | null) {
+    const o = game.objective, use = !!o?.hold && game.canUse && game.player.hp > 0; this.prompt.hidden = !use; if (use) { this.prompt.querySelector('span')!.textContent = o!.hold!.text; this.prompt.style.setProperty('--k', String(Math.min(1, game.hold / o!.hold!.seconds))); }
+    this.mark.hidden = !at || use; if (at) { let { x, y } = at; if (!at.front) { x = x < 0.5 ? 0.96 : 0.04; y = 0.55; } this.mark.style.translate = `${Math.max(0.04, Math.min(0.96, x)) * innerWidth}px ${Math.max(0.1, Math.min(0.82, y)) * innerHeight}px`; const t = `${Math.round(at.far)} m`; if (this.mark.dataset.t !== t) { this.mark.dataset.t = t; this.mark.querySelector('span')!.textContent = t; } }
+  }
+  end(game: Game) {
+    const s = game.stats, best = settings.best && settings.best < game.time ? settings.best : game.time; settings.best = best; store();
+    $('#stats').innerHTML = ([['Time', clock(game.time)], ['Best time', clock(best)], ['Accuracy', s.shots ? `${Math.round(s.hits / s.shots * 100)}%` : 'No shots fired'], ['Head shots', s.heads], ['Guards down', s.kills], ['Times spotted', s.seen], ['Falls', s.falls]] as [string, string | number][]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''); this.show('end');
+  }
+}

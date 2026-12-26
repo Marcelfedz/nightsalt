@@ -7,8 +7,21 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="hud" hidden><div id="wound"></div><div id="arcs"></div><div id="hit"><i></i><i></i><i></i><i></i></div><div id="cross"><i></i><i></i><i></i><i></i></div><p id="ammo"></p></div>
-<main id="menu"><h1>Nightsalt</h1><p>Walk with WASD, look with the mouse. Shift sprints, C crouches, and both together slide. Space jumps. Left button fires, right button aims, R reloads.</p><p id="go">Click to land on the beach</p></main>
+<div id="hud" hidden>
+  <div id="wound"></div><div id="arcs"></div><div id="mark"><i></i><span></span></div><div id="hit"><i></i><i></i><i></i><i></i></div><div id="cross"><i></i><i></i><i></i><i></i></div>
+  <p id="goal"></p><p id="note"></p><p id="prompt" hidden><i></i><span></span></p><p id="radio"><b></b><span></span></p><p id="ammo"></p>
+</div>
+<main id="title" class="card">
+  <h1>Nightsalt</h1><p class="lead">The island stopped answering this morning. You are the only one who rowed out to ask why.</p>
+  <button id="go">Go ashore</button>
+  <dl class="keys"><div><dt>WASD</dt><dd>Walk</dd></div><div><dt>Mouse</dt><dd>Look, left fires, right aims</dd></div><div><dt>Shift</dt><dd>Sprint</dd></div><div><dt>C</dt><dd>Crouch, or slide while sprinting</dd></div><div><dt>Space</dt><dd>Jump</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>E</dt><dd>Use</dd></div></dl>
+</main>
+<section id="pause" class="card" hidden>
+  <h2>Paused</h2><button id="resume">Resume</button><button id="restart" class="quiet">Restart the mission</button>
+  <label>Mouse speed<input id="look" type="range" min="0.3" max="2.5" step="0.05"></label><label>Volume<input id="volume" type="range" min="0" max="1" step="0.05"></label><label class="tick"><input id="invert" type="checkbox">Invert the vertical axis</label>
+</section>
+<section id="down" class="card" hidden><h2>Mara is down</h2><p>You go back to the last checkpoint.</p><button id="rise">Get up</button></section>
+<section id="end" class="card" hidden><p class="lead">Mission 1</p><h2>Low Tide</h2><dl id="stats"></dl><p>Next: Dead Air, the radio mast. Not built yet.</p><button id="replay">Play again</button></section>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
