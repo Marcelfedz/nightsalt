@@ -6,7 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Sound } from './audio.ts';
 import { Eye } from './render/eye.ts';
 import { Fx } from './render/fx.ts';
-import { Hands } from './render/gun.ts';
+import { Hands, HOLD } from './render/gun.ts';
 import { Quality } from './render/quality.ts';
 import { Soldiers } from './render/soldiers.ts';
 import { Volume } from './render/volume.ts';
@@ -78,7 +78,7 @@ function frame(now: number) {
 await world.build(renderer, load); await Promise.all([hands.build(load, world.env), soldiers.build(load), fx.build(load), fx.arms(load)]); ui.bag(hands.portraits(renderer)); world.scene.add(fx.group, soldiers.group); soldiers.update(game, 0, new THREE.Vector3(0, 0, 0)); world.shade(); volume = new Volume(world.sky.map, world.sky.open); fit(); await renderer.compileAsync(world.scene, camera); await renderer.compileAsync(hands.scene, hands.camera); document.body.classList.add('ready'); requestAnimationFrame(frame);
 Object.assign(window, { __night: {
   manual: (on: boolean) => { manual = on; }, place: (x: number, z: number, yaw = 0, pitch = 0, y = 0) => { cut = true; Object.assign(game.player, newPlayer({ x, z, yaw }), { pitch, y }); mark(); draw(0.016); }, draw,
-  run: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) { mark(); game.step({ ...idle(), ...i }); draw(1 / 60); } }, game: () => game, air: (on: boolean) => { settings.air = on; }, bag: (on: boolean) => { bagOpen = on; }, level: () => sound.level(), show: () => { ui.show('game'); }, over: () => { over = 0.1; }, fresh,
+  run: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) { mark(); game.step({ ...idle(), ...i }); draw(1 / 60); } }, game: () => game, hands, HOLD, air: (on: boolean) => { settings.air = on; }, bag: (on: boolean) => { bagOpen = on; }, level: () => sound.level(), show: () => { ui.show('game'); }, over: () => { over = 0.1; }, fresh,
   /** Lets the test bot play n steps, or until something of this kind happens. */
   bot: async (n: number, x: number, z: number, until = '', use = false, every = 1) => { const { Bot, GOOD } = await import('./sim/bot.ts'); bot ??= new Bot(GOOD); bot.go(x, z); bot.use = use; for (let k = 0; k < n; k++) { mark(); const i = bot.input(game), o = game.objective; if (i.use && o) i.yaw = -Math.max(-0.1, Math.min(0.1, Math.atan2(Math.sin(Math.atan2(-(o.at.x - game.player.x), -(o.at.z - game.player.z)) - game.player.yaw), Math.cos(Math.atan2(-(o.at.x - game.player.x), -(o.at.z - game.player.z)) - game.player.yaw)))); game.step(i); const hit = until && game.events.some((e) => e.t === until); if (hit || k % every === every - 1) draw(every / 60); if (hit) return true; } return false; },
   state: () => { const p = game.player; return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, h: p.h, aim: p.aim, hp: p.hp, moods: game.squad.guards.map((g) => g.mood), screen: ui.screen, played: { ...sound.played }, stage: game.stage, won: game.won, time: game.time, mag: game.weapon.mag, reserve: game.weapon.reserve, gun: game.weapon.now, owned: game.weapon.owned, playing, quality: quality.value, exposure: renderer.toneMappingExposure, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
