@@ -32,6 +32,8 @@ Double-click `Play.cmd` on Windows, or run `npm install`, `npm run build` and `n
 
 ## How it is built
 
+More detail in [docs/DEVELOPING.md](docs/DEVELOPING.md).
+
 - `src/sim` is the whole game without pictures: level, movement, pistol, guards and mission. It runs in Node, so tests and bots play it.
 - `src/render` draws it with Three.js. `src/audio.ts` mixes real recordings with sounds made on the spot.
 - `npm test` checks the rules. `node scripts/play.mjs` opens the built game in Chrome with real input; its header lists the options.
