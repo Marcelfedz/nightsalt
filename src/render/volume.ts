@@ -25,14 +25,14 @@ export class Volume {
           for (int i = 0; i < 3; i++) { vec3 o = lampAt[i] - eye; float b = dot(o, ray), h = sqrt(max(dot(o, o) - b * b, .02)); sum += lampColour[i] * (atan((len - b) / h) + atan(b / h)) / h * .0011 * smoothstep(lampReach[i], 0., h); } // light around a lamp, exact for even air
           gl_FragColor = vec4(sum, whole);
         }` });
-    this.join = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: VERT, uniforms: { picture: { value: this.main.texture }, air: { value: this.air.texture }, depth: { value: this.main.depthTexture }, unproject: this.march.uniforms.unproject, texel: { value: new THREE.Vector2() } },
-      fragmentShader: `varying vec2 uv0; uniform sampler2D picture, air, depth; uniform mat4 unproject; uniform vec2 texel;
+    this.join = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: VERT, uniforms: { picture: { value: this.main.texture }, air: { value: this.air.texture }, depth: { value: this.main.depthTexture }, unproject: this.march.uniforms.unproject, texel: { value: new THREE.Vector2() }, glare: { value: 1 } },
+      fragmentShader: `varying vec2 uv0; uniform sampler2D picture, air, depth; uniform mat4 unproject; uniform vec2 texel; uniform float glare;
         void main() {
           vec4 v = unproject * vec4(uv0 * 2. - 1., texture2D(depth, uv0).r * 2. - 1., 1.); float whole = length(v.xyz / v.w); vec3 sum = vec3(0.); float w = 0.;
           for (int i = 0; i < 9; i++) { vec4 a = texture2D(air, uv0 + (vec2(i % 3, i / 3) - 1.) * texel); float k = 1. / (.04 + abs(a.a - whole) / (whole + .5)); sum += a.rgb * k; w += k; } // blur the small pass, but never across an edge
-          bool sky = texture2D(depth, uv0).r > .99999; sum /= w; vec3 seen = max(texture2D(picture, uv0).rgb, 0.); gl_FragColor = vec4(seen + sum, 1.);
+          bool sky = texture2D(depth, uv0).r > .99999; sum /= w; vec3 seen = texture2D(picture, uv0).rgb; seen = mix(vec3(0.), min(seen, 60.), vec3(greaterThan(seen, vec3(0.)))); gl_FragColor = vec4(seen + sum, 1.);
           #include <tonemapping_fragment>
-          if (sky) gl_FragColor.rgb = min(seen + sum * .4, 1.); // the sky is a photograph: it already went through a camera
+          if (sky) gl_FragColor.rgb = min(seen * glare + sum * .4, 1.); // the sky is a photograph: it already went through a camera
           #include <colorspace_fragment>
           gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
         }` });
@@ -42,6 +42,6 @@ export class Volume {
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, sun: THREE.DirectionalLight, lamps: THREE.PointLight[], tick: number) {
     renderer.setRenderTarget(this.main); renderer.clear(); renderer.render(scene, camera); const u = this.march.uniforms;
     u.sunMap.value = sun.shadow.map?.depthTexture ?? null; u.sunMatrix.value.copy(sun.shadow.matrix); u.unproject.value.copy(camera.projectionMatrixInverse); u.world.value.copy(camera.matrixWorld); u.eye.value.setFromMatrixPosition(camera.matrixWorld); u.sunColour.value.copy(sun.color).multiplyScalar(sun.intensity); u.shift.value = (tick % 8) * 0.618 % 1; lamps.forEach((l, i) => { u.lampAt.value[i].copy(l.position); u.lampColour.value[i].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity); u.lampReach.value[i] = l.distance; });
-    this.quad.material = this.march; renderer.setRenderTarget(this.air); renderer.render(this.scene, this.cam); this.quad.material = this.join; renderer.setRenderTarget(null); renderer.render(this.scene, this.cam);
+    this.quad.material = this.march; renderer.setRenderTarget(this.air); renderer.render(this.scene, this.cam); this.join.uniforms.glare.value = renderer.toneMappingExposure ** 0.75; this.quad.material = this.join; renderer.setRenderTarget(null); renderer.render(this.scene, this.cam);
   }
 }

@@ -1,6 +1,6 @@
 @echo off
-rem Double-click to play. Needs Node.js 23.6 or newer; the first run installs and builds.
+rem Double-click to play. Needs Node.js 23.6 or newer; the first run installs, and every run builds, so it always opens the latest version.
 cd /d "%~dp0"
 if not exist node_modules call npm install
-if not exist dist\index.html call npm run build
+node node_modules\vite\bin\vite.js build --logLevel error
 node node_modules\vite\bin\vite.js preview --port 4620 --open

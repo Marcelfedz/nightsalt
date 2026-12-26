@@ -4,7 +4,11 @@ A short first-person shooter campaign for the browser. One night, one island, an
 
 ![Title screen over the salt pans, with the lighthouse behind](docs/title.jpg)
 
-![Shooting at a guard in the doorway of the pump house](docs/fight.jpg)
+![Aiming the pistol across the salt pans](docs/fight.jpg)
+
+![Inside the warehouse, lit by dusty lamps](docs/warehouse.jpg)
+
+![The bag, with three of the four guns found](docs/weapons.jpg)
 
 Mission 1 of 6, *Low Tide*, can be played from start to end. The story of all six is in [docs/STORY.md](docs/STORY.md) (spoilers).
 
@@ -27,6 +31,7 @@ Double-click `Play.cmd` on Windows, or run `npm install`, `npm run build` and `n
 - `src/sim` is the whole game without pictures: level, movement, pistol, guards and mission. It runs in Node, so tests and bots play it.
 - `src/render` draws it with Three.js. `src/audio.ts` mixes real recordings with sounds made on the spot.
 - `npm test` checks the rules. `node scripts/play.mjs` opens the built game in Chrome with real input; its header lists the options.
+- `npm run bake` works out the ambient occlusion again. Run it after changing the map.
 - `node scripts/assets.mjs` rebuilds the models, textures and sounds from their sources.
 
 Models, sounds and textures by others: [CREDITS.md](CREDITS.md).
