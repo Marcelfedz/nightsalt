@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Sound } from './audio.ts';
 import { Fx } from './render/fx.ts';
 import { Hands } from './render/gun.ts';
+import { Quality } from './render/quality.ts';
 import { Soldiers } from './render/soldiers.ts';
 import { SUN, World } from './render/world.ts';
 import { Game, type Event } from './sim/game.ts';
@@ -19,7 +20,7 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!, c
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; renderer.info.autoReset = false;
 const FOV = 72, camera = new THREE.PerspectiveCamera(FOV, 1, 0.08, 900), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), load = (n: string) => loader.loadAsync(`assets/${n}.glb`), world = new World(), hands = new Hands(), fx = new Fx(), soldiers = new Soldiers(), sound = new Sound();
-let quality = 1; const fit = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * quality); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = hands.camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); hands.camera.updateProjectionMatrix(); }; addEventListener('resize', fit);
+const quality = new Quality(), fit = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * quality.value); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = hands.camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); hands.camera.updateProjectionMatrix(); }; addEventListener('resize', fit);
 
 let game = new Game(), manual = false, playing = false, tick = 0, left = 0; const keys = new Set<string>(), mouse = { x: 0, y: 0, fire: false, aim: false, wheel: 0 }; let pick = 0;
 addEventListener('keydown', (e) => { if (playing && !e.metaKey) e.preventDefault(); if (e.repeat) return; keys.add(e.code); const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (n && playing) pick = +n[1]; }); addEventListener('wheel', (e) => { if (playing && Math.abs(e.deltaY) > 3 && performance.now() - mouse.wheel > 160) { mouse.wheel = performance.now(); pick = e.deltaY > 0 ? 10 : -10; } }, { passive: true }); addEventListener('keyup', (e) => keys.delete(e.code));
@@ -61,13 +62,13 @@ function draw(dt: number, a = 1) {
 }
 /** Behind the title: the lighthouse from the pans, drifting slowly. */
 function title(t: number, dt: number) { v.set(-9 + Math.sin(t * 0.05) * 2.5, 1.5, 47.5); camera.position.copy(v); camera.rotation.set(0.05, 0.12 + Math.sin(t * 0.04) * 0.05, 0, 'YXZ'); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); } camera.updateMatrixWorld(); soldiers.update(game, dt, v); fx.update(dt, 900); if (world.update(dt, v, tick++)) renderer.shadowMap.needsUpdate = true; renderer.info.reset(); renderer.clear(); renderer.render(world.scene, camera); }
-let last = performance.now(), slow = 0; const times: number[] = [];
+let last = performance.now();
 function frame(now: number) {
-  requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; times.push(dt); if (times.length > 90) times.shift(); if (manual) return;
+  requestAnimationFrame(frame); const before = last, dt = Math.min(0.1, (now - last) / 1000); last = now; if (manual) return;
   if (playing) { left += dt; let i = read(); while (left >= 1 / 60) { mark(); game.step(i); i = { ...i, yaw: 0, pitch: 0, swap: 0 }; left -= 1 / 60; } }
   if (over && playing && (over -= dt) <= 0) { over = 0; if (game.won) ui.end(game); else ui.show('down'); document.exitPointerLock(); }
   if (ui.screen === 'title' || ui.screen === 'end') title(now / 1000, dt); else draw(dt, playing ? left * 60 : 1);
-  if (++slow > 90) { slow = 0; const m = [...times].sort((x, y) => x - y)[45], q = m > 0.0185 ? Math.max(0.55, quality - 0.1) : quality; if (q !== quality) { quality = q; fit(); } }
+  if (quality.frame((now - before) / 1000)) fit();
 }
 await world.build(renderer, load); await Promise.all([hands.build(load, world.env), soldiers.build(load), fx.build(load), fx.arms(load)]); ui.bag(hands.portraits(renderer)); world.scene.add(fx.group, soldiers.group); soldiers.update(game, 0, new THREE.Vector3(0, 0, 0)); world.shade(); fit(); await renderer.compileAsync(world.scene, camera); await renderer.compileAsync(hands.scene, hands.camera); document.body.classList.add('ready'); requestAnimationFrame(frame);
 Object.assign(window, { __night: {
@@ -75,5 +76,5 @@ Object.assign(window, { __night: {
   run: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) { mark(); game.step({ ...idle(), ...i }); draw(1 / 60); } }, game: () => game, bag: (on: boolean) => { bagOpen = on; }, level: () => sound.level(), show: () => { ui.show('game'); }, over: () => { over = 0.1; }, fresh,
   /** Lets the test bot play n steps, or until something of this kind happens. */
   bot: async (n: number, x: number, z: number, until = '', use = false, every = 1) => { const { Bot, GOOD } = await import('./sim/bot.ts'); bot ??= new Bot(GOOD); bot.go(x, z); bot.use = use; for (let k = 0; k < n; k++) { mark(); const i = bot.input(game), o = game.objective; if (i.use && o) i.yaw = -Math.max(-0.1, Math.min(0.1, Math.atan2(Math.sin(Math.atan2(-(o.at.x - game.player.x), -(o.at.z - game.player.z)) - game.player.yaw), Math.cos(Math.atan2(-(o.at.x - game.player.x), -(o.at.z - game.player.z)) - game.player.yaw)))); game.step(i); const hit = until && game.events.some((e) => e.t === until); if (hit || k % every === every - 1) draw(every / 60); if (hit) return true; } return false; },
-  state: () => { const p = game.player; return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, h: p.h, aim: p.aim, hp: p.hp, moods: game.squad.guards.map((g) => g.mood), screen: ui.screen, played: { ...sound.played }, stage: game.stage, won: game.won, time: game.time, mag: game.weapon.mag, reserve: game.weapon.reserve, gun: game.weapon.now, owned: game.weapon.owned, playing, quality, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
+  state: () => { const p = game.player; return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, h: p.h, aim: p.aim, hp: p.hp, moods: game.squad.guards.map((g) => g.mood), screen: ui.screen, played: { ...sound.played }, stage: game.stage, won: game.won, time: game.time, mag: game.weapon.mag, reserve: game.weapon.reserve, gun: game.weapon.now, owned: game.weapon.owned, playing, quality: quality.value, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
 } });
