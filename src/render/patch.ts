@@ -28,7 +28,7 @@ export class Sky {
   private raw(x: number, y: number, z: number) { const i = Math.floor((x - AO.x) / AO.cell), j = Math.floor(y / AO.cell), k = Math.floor((z - AO.z) / AO.cell); return i < 0 || j < 0 || k < 0 || i >= AO.nx || j >= AO.ny || k >= AO.nz ? 1 : this.data[(k * AO.ny + j) * AO.nx + i] / 255; }
   /** 0 in a closed room, 1 under the open sky. */
   at(x: number, y: number, z: number) { return Math.min(1, this.raw(x, y, z) / this.open); }
-  patch = (): Patch => ({ key: 'sky', run: (s) => { s.uniforms.skyMap = this.map; s.fragmentShader = swap(swap(s.fragmentShader, 'common', 'precision highp sampler3D; uniform sampler3D skyMap;'), 'aomap_fragment', `{ ${WHERE} vec3 q = (atW + upW * .33 - vec3(${AO.x.toFixed(3)}, 0., ${AO.z.toFixed(3)})) / vec3(${(AO.nx * AO.cell).toFixed(3)}, ${(AO.ny * AO.cell).toFixed(3)}, ${(AO.nz * AO.cell).toFixed(3)}); vec3 o = abs(q - .5); o.y = q.y - .5; float sky = clamp(texture(skyMap, q).r / ${this.open.toFixed(3)}, 0., 1.); sky = mix(sky, 1., smoothstep(.485, .5, max(o.x, max(o.y, o.z)))); sky = .12 + .88 * pow(sky, 1.2); reflectedLight.indirectDiffuse *= sky; reflectedLight.indirectSpecular *= sky; }`); } });
+  patch = (): Patch => ({ key: 'sky', run: (s) => { s.uniforms.skyMap = this.map; s.fragmentShader = swap(swap(s.fragmentShader, 'common', 'precision highp sampler3D; uniform sampler3D skyMap;'), 'aomap_fragment', `{ ${WHERE} vec3 q = (atW + upW * .33 - vec3(${AO.x.toFixed(3)}, 0., ${AO.z.toFixed(3)})) / vec3(${(AO.nx * AO.cell).toFixed(3)}, ${(AO.ny * AO.cell).toFixed(3)}, ${(AO.nz * AO.cell).toFixed(3)}); vec3 o = abs(q - .5); o.y = q.y - .5; float sky = clamp(texture(skyMap, q).r / ${this.open.toFixed(3)}, 0., 1.); sky = mix(sky, 1., smoothstep(.485, .5, max(o.x, max(o.y, o.z)))); sky = .12 + .88 * pow(sky, 1.2); reflectedLight.indirectDiffuse *= sky; reflectedLight.indirectSpecular *= sky * smoothstep(.1, .75, sky); }`); } });
 }
 
 /**
@@ -44,3 +44,15 @@ export function softShadows(metresPerMap: number, depth: number) {
     for ( int i = 0; i < 8; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 8, phi ) * blur, shadowCoord.z ) );
     shadow *= .125;` + c.slice(to);
 }
+
+/**
+ * Water on whatever faces up. `amount` 0..1 is how much of the surface is under puddles; around them it is only damp: darker and
+ * smoother. The puddles fill the dark, low parts of the texture first. `shore` adds a beach that shines more towards the sea.
+ */
+export const wet = (amount: number, shore = false): Patch => ({ key: `wet${amount}${shore}`, run: (s) => {
+  s.fragmentShader = swap(swap(swap(swap(s.fragmentShader, 'common', `${NOISE}\nfloat damp, pool;`),
+    'map_fragment', `{ mat3 toW = transpose(mat3(viewMatrix)); vec3 w = cameraPosition - toW * vViewPosition; float up = smoothstep(.7, .95, (toW * normalize(vNormal)).y), low = 1. - dot(diffuseColor.rgb, vec3(.33)) * 1.6, lie = fbm(w.xz * .19 + 11.) + (fbm(w.xz * 1.3) - .5) * .16 + (low - .5) * .1${shore ? ' + smoothstep(56.6, 60.2, w.z) * .5' : ''};
+      float edge = ${(0.74 - amount * 0.3).toFixed(3)}; pool = smoothstep(edge, edge + .035, lie) * up; damp = max(pool, smoothstep(edge - .13, edge, lie) * up); diffuseColor.rgb *= mix(1., .5, damp) * mix(1., .55, pool); }`),
+    'roughnessmap_fragment', 'roughnessFactor = mix(mix(roughnessFactor, roughnessFactor * .55, damp), .035, pool);'),
+    'normal_fragment_maps', '{ vec3 flatN = normalize(vNormal); normal = normalize(mix(normal, flatN, pool * .97)); }');
+} });

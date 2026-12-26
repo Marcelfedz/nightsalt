@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { detail, NOISE, patch, Sky, softShadows, swap } from './patch.ts';
+import { detail, NOISE, patch, Sky, softShadows, swap, wet } from './patch.ts';
 import { sees } from '../sim/space.ts';
 import { boxes, lamps, mounds, pans, type Box, type Skin } from '../sim/map.ts';
 
@@ -66,8 +66,8 @@ export class World {
 
   private ground() {
     const flat = (x: number, z: number, w: number, d: number, y: number, scale: number) => { const g = new THREE.PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2).translate(x, y, z), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, p.getX(i) / scale, p.getZ(i) / scale); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3)); return g; };
-    this.mesh(flat(0, 54.5, 64, 13.6, 0, 4), surface('damp_sand', { roughness: 0.75 }), false); this.mesh(flat(0, -35, 64, 84, 0, 5), this.patchy(surface('gravel_floor_02', { color: 0xa8a09c, roughnessMap: null, metalnessMap: null, metalness: 0, roughness: 0.93 })), false); this.mesh(flat(0, 9.6, 64, 5.4, 0.002, 3), surface('coast_sand_rocks_02', { color: 0xb0a8a8 }), false); this.mesh(flat(0, 47, 64, 1.4, 0.001, 3), surface('coast_sand_rocks_02', { color: 0xb0a8a8 }), false);
-    this.mesh(flat(-2, 2, 24, 14, 0.012, 3), surface('concrete_floor_worn_001', { color: 0xa9a5a2 }), false); this.mesh(flat(18.5, -38, 19, 28, 0.012, 3), surface('concrete_floor_worn_001', { color: 0x9c9a9b }), false);
+    this.mesh(flat(0, 54.5, 64, 13.6, 0, 4), patch(surface('damp_sand', { roughness: 0.95 }), wet(0.32, true)), false); this.mesh(flat(0, -35, 64, 84, 0, 5), this.patchy(surface('gravel_floor_02', { color: 0x8f8886, metalness: 0, roughness: 1, normalScale: new THREE.Vector2(0.6, 0.6) })), false); this.mesh(flat(0, 9.6, 64, 5.4, 0.002, 3), patch(surface('coast_sand_rocks_02', { color: 0xb0a8a8 }), wet(0.5)), false); this.mesh(flat(0, 47, 64, 1.4, 0.001, 3), patch(surface('coast_sand_rocks_02', { color: 0xb0a8a8 }), wet(0.5)), false);
+    this.mesh(flat(-2, 2, 24, 14, 0.012, 3), patch(surface('concrete_floor_worn_001', { color: 0xa9a5a2 }), wet(0.45)), false); this.mesh(flat(18.5, -38, 19, 28, 0.012, 3), patch(surface('concrete_floor_worn_001', { color: 0x9c9a9b }), wet(0.4)), false);
     const waves = noiseTexture();
     // pans: still water that mirrors the sky, with crusts of salt growing in from the edges
     const pan = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, metalness: 0, normalMap: waves, normalScale: new THREE.Vector2(0.05, 0.05), envMapIntensity: 1.7 });
@@ -85,13 +85,13 @@ export class World {
     this.mesh(new THREE.PlaneGeometry(64, 5).rotateX(-Math.PI / 2 + 0.09).translate(0, -0.2, 63.7).toNonIndexed(), new THREE.MeshStandardMaterial({ color: 0x5d5048, roughness: 0.35 }), false);
   }
 
-  /** Large damp and dusty patches, so a repeated texture does not look repeated. */
+  /** Large lighter and darker patches, so a repeated texture does not look repeated, and puddles. */
   private patchy(m: THREE.MeshStandardMaterial) {
-    return patch(m, { key: 'patchy', run: (sh) => { sh.vertexShader = swap(swap(sh.vertexShader, 'common', 'varying vec2 vW;'), 'begin_vertex', 'vW = position.xz;'); sh.fragmentShader = swap(swap(swap(sh.fragmentShader, 'common', `varying vec2 vW; ${NOISE}\nfloat wet;`), 'map_fragment', 'wet = smoothstep(.52,.68,fbm(vW*.16+3.)); diffuseColor.rgb *= mix(.75+.5*fbm(vW*.4), .42, wet);'), 'roughnessmap_fragment', 'float roughnessFactor = mix(roughness, .3, wet);', 'instead'); } });
+    return patch(m, { key: 'patchy', run: (sh) => { sh.vertexShader = swap(swap(sh.vertexShader, 'common', 'varying vec2 vW;'), 'begin_vertex', 'vW = position.xz;'); sh.fragmentShader = swap(swap(sh.fragmentShader, 'common', 'varying vec2 vW;'), 'map_fragment', 'diffuseColor.rgb *= .72 + .5 * fbm(vW*.4);'); } }, wet(0.5));
   }
 
   private boxes() {
-    const mats: Partial<Record<Skin, [THREE.Material, number]>> = { concrete: [surface('concrete_wall_004', { color: 0xb5b0b0 }), 3], plaster: [surface('plastered_wall_04', { color: 0xc0b4aa }), 3], iron: [surface('worn_corrugated_iron', { color: 0xb8bcc4 }), 2.4], planks: [surface('weathered_brown_planks', { color: 0xb9aba0 }), 2], rust: [surface('rusty_metal_02'), 2], stone: [surface('rustic_stone_wall_02', { color: 0xc4bcba }), 2.4], container: [surface('worn_corrugated_iron', { metalness: 0.4 }), 2.2] };
+    const mats: Partial<Record<Skin, [THREE.Material, number]>> = { concrete: [patch(surface('concrete_wall_004', { color: 0xb5b0b0 }), wet(0.45)), 3], plaster: [surface('plastered_wall_04', { color: 0xc0b4aa }), 3], iron: [surface('worn_corrugated_iron', { color: 0xb8bcc4 }), 2.4], planks: [surface('weathered_brown_planks', { color: 0xb9aba0 }), 2], rust: [surface('rusty_metal_02'), 2], stone: [patch(surface('rustic_stone_wall_02', { color: 0xc4bcba }), wet(0.42)), 2.4], container: [surface('worn_corrugated_iron', { metalness: 0.4 }), 2.2] };
     const lots = new Map<Skin, THREE.BufferGeometry[]>(), put = (k: Skin, ...g: THREE.BufferGeometry[]) => lots.set(k, [...(lots.get(k) ?? []), ...g]);
     for (const b of boxes) {
       if (b.ghost) continue; const { x, y, z, w, h, d } = b, top = y + h;
