@@ -41,14 +41,16 @@ await pool(props, 3, async ([id, tex, ratio]) => {
   await pack(await io.read(main), to, { tex, ratio });
 });
 // Poly Haven surfaces (CC0): colour, normal and packed occlusion/roughness/metal
-const surfaces = ['damp_sand', 'coast_sand_rocks_02', 'concrete_wall_004', 'concrete_floor_worn_001', 'worn_corrugated_iron', 'weathered_brown_planks', 'rusty_metal_02', 'plastered_wall_04', 'gravel_floor_02', 'rustic_stone_wall_02'];
+const surfaces = ['damp_sand', 'coast_sand_rocks_02', 'concrete_wall_004', 'concrete_floor_worn_001', 'worn_corrugated_iron', 'weathered_brown_planks', 'rusty_metal_02', 'plastered_wall_04', 'gravel_floor_02', 'rustic_stone_wall_02', 'snow_02'];
 await pool(surfaces, 3, async (id) => {
   const f = await files(id);
   await pool([['Diffuse', 'c'], ['nor_gl', 'n'], ['arm', 'r']], 3, async ([k, s]) => {
     const to = `${OUT}tex/${id}_${s}.webp`; if (existsSync(to) && !force) return;
-    await sharp(await get(f[k]['1k'].jpg.url, `${id}_${s}.jpg`)).resize(s === 'c' ? 1024 : 512).webp({ quality: 80 }).toFile(to); console.log(size(to));
+    await sharp(await get(f[k]['1k'].jpg.url, `${id}_${s}.jpg`)).resize(s === 'r' ? 512 : 1024).webp({ quality: s === 'n' ? 88 : 80 }).toFile(to); console.log(size(to));
   });
 });
+// Cloth for the uniforms: only its brightness is used (CC0)
+if (!existsSync(OUT + 'tex/linen.webp') || force) { const f = await files('rough_linen'); await sharp(await get(f.Diffuse['1k'].jpg.url, 'linen.jpg')).resize(512).greyscale().normalise().webp({ quality: 80 }).toFile(OUT + 'tex/linen.webp'); console.log(size(OUT + 'tex/linen.webp')); }
 // Poly Haven sky (CC0): a small HDR for the light, a sharper picture to look at
 {
   const f = await files('qwantani_dusk_2_puresky');

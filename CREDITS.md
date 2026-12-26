@@ -9,7 +9,7 @@
 | Adaptation of both models | [Operation Steel Tide](https://github.com/AetherRadar/operation-steel-tide) | MIT |
 | Soldier animations | [Quaternius](https://quaternius.com) | CC0 |
 | Rifle: [M4A1 Assault Rifle](https://opengameart.org/content/m4a1-assault-rifle), as adapted by Operation Steel Tide with parts by Quaternius | nisu | CC0 |
-| Pistol, bolt-action rifle, crates, barrels, barriers, radio, surfaces and sky | [Poly Haven](https://polyhaven.com) | CC0 |
+| Pistol, bolt-action rifle, crates, barrels, barriers, radio, surfaces (stone, snow for the salt, linen for the uniforms) and sky | [Poly Haven](https://polyhaven.com) | CC0 |
 | Recordings of real firearms: [Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) | Jaszczak, Nelson, Heras, Nanney | CC0 |
 | [Handgun reload](https://opengameart.org/content/handgun-reload-sound-effect) | zer0_sol | CC0 |
 | [Rifle and shotgun reloads](https://opengameart.org/content/gun-reload-sounds) | SpringySpringo | CC0 |

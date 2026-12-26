@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { patch, weave } from './patch.ts';
 import type { Game } from '../sim/game.ts';
 import type { Guard } from '../sim/guard.ts';
 import { glow, type Load } from './world.ts';
@@ -13,7 +14,7 @@ export class Soldiers {
   group = new THREE.Group(); private bodies = new Map<string, Body>(); private model!: THREE.Object3D; private clips: THREE.AnimationClip[] = []; private smg!: THREE.Group; private v = new THREE.Vector3(); private q = new THREE.Quaternion(); private dot = glow();
   async build(load: Load) {
     const [s, w] = await Promise.all([load('soldier'), load('smg')]); this.model = s.scene; this.clips = s.animations; const parts: THREE.SkinnedMesh[] = []; s.scene.traverse((o) => { if (o instanceof THREE.SkinnedMesh) parts.push(o); });
-    const first = parts[0], mat = first.material as THREE.MeshStandardMaterial; mat.color.setHex(0xc4c2cc); mat.envMapIntensity = 0.8; first.geometry = mergeGeometries(parts.map((p) => plain(p.geometry)))!; first.castShadow = first.receiveShadow = true; first.frustumCulled = false; for (const p of parts.slice(1)) p.removeFromParent();
+    const first = parts[0], mat = first.material as THREE.MeshStandardMaterial; mat.color.setHex(0xc4c2cc); mat.envMapIntensity = 0.8; const linen = new THREE.TextureLoader().load('assets/tex/linen.webp'); linen.wrapS = linen.wrapT = THREE.RepeatWrapping; linen.anisotropy = 4; first.geometry.computeBoundingBox(); const tall = first.geometry.boundingBox!.getSize(new THREE.Vector3()); patch(mat, weave(linen, 7 / Math.max(tall.x, tall.y, tall.z), 0.012)); first.geometry = mergeGeometries(parts.map((p) => plain(p.geometry)))!; first.castShadow = first.receiveShadow = true; first.frustumCulled = false; for (const p of parts.slice(1)) p.removeFromParent();
     this.smg = new THREE.Group(); const g = w.scene; g.scale.setScalar(0.62); g.position.set(0.03, 0.015, 0); this.smg.add(g); g.traverse((o) => { o.castShadow = true; }); const tip = new THREE.Object3D(); tip.name = 'tip'; tip.position.set(0.38, 0.1, 0); this.smg.add(tip);
   }
   private body(g: Guard) {
