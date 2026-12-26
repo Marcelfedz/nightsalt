@@ -3,13 +3,14 @@ import '@fontsource/barlow-condensed/500.css'; import '@fontsource/barlow-conden
 import './style.css';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { Sound } from './audio.ts';
 import { Fx } from './render/fx.ts';
 import { Hands } from './render/gun.ts';
 import { Soldiers } from './render/soldiers.ts';
 import { World } from './render/world.ts';
 import { Game, type Event } from './sim/game.ts';
 import { inPan, type Box } from './sim/map.ts';
-import { eye, idle, newPlayer, type Input } from './sim/player.ts';
+import { eye, idle, newPlayer, surfaceAt, type Input } from './sim/player.ts';
 import { floorAt, isGone } from './sim/space.ts';
 import { spread } from './sim/weapon.ts';
 import { settings, Ui } from './ui.ts';
@@ -17,17 +18,17 @@ import { settings, Ui } from './ui.ts';
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!, canvas = $<HTMLCanvasElement>('#view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; renderer.info.autoReset = false;
-const FOV = 72, camera = new THREE.PerspectiveCamera(FOV, 1, 0.08, 900), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), load = (n: string) => loader.loadAsync(`assets/${n}.glb`), world = new World(), hands = new Hands(), fx = new Fx(), soldiers = new Soldiers();
+const FOV = 72, camera = new THREE.PerspectiveCamera(FOV, 1, 0.08, 900), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), load = (n: string) => loader.loadAsync(`assets/${n}.glb`), world = new World(), hands = new Hands(), fx = new Fx(), soldiers = new Soldiers(), sound = new Sound();
 let quality = 1; const fit = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * quality); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = hands.camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); hands.camera.updateProjectionMatrix(); }; addEventListener('resize', fit);
 
 let game = new Game(), manual = false, playing = false, tick = 0, left = 0; const keys = new Set<string>(), mouse = { x: 0, y: 0, fire: false, aim: false };
 addEventListener('keydown', (e) => { if (playing && !e.metaKey) e.preventDefault(); if (!e.repeat) keys.add(e.code); }); addEventListener('keyup', (e) => keys.delete(e.code));
 const release = () => { keys.clear(); mouse.fire = mouse.aim = false; }; addEventListener('blur', release); addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => { if (playing) { mouse.x += e.movementX; mouse.y += e.movementY; } }); addEventListener('mousedown', (e) => { if (!playing) return; if (e.button === 0) mouse.fire = true; if (e.button === 2) mouse.aim = true; }); addEventListener('mouseup', (e) => { if (e.button === 0) mouse.fire = false; if (e.button === 2) mouse.aim = false; });
-const play = async () => { try { await canvas.requestPointerLock(); } catch { /* the browser asks for a pause between locks */ } };
+const play = async () => { void sound.start(); try { await canvas.requestPointerLock(); } catch { /* the browser asks for a pause between locks */ } };
 const fresh = () => { game = new Game(); world.lightOn = true; doors.backdoor = doors.gate = 0; soldiers.reset(); fx.ammo(game.taken); ui.clear(); mark(); };
-const ui = new Ui({ play, volume: () => {}, again: () => { fresh(); play(); }, resume: () => { if (ui.screen === 'down') { game.retry(); soldiers.reset(); fx.ammo(game.taken); world.lightOn = game.stage < 2; ui.clear(); mark(); } play(); } });
-document.addEventListener('pointerlockchange', () => { playing = document.pointerLockElement === canvas; if (playing) ui.show('game'); else { release(); if (ui.screen === 'game' && !over) ui.show('pause'); } });
+const ui = new Ui({ play, volume: () => sound.volume(), again: () => { fresh(); play(); }, resume: () => { if (ui.screen === 'down') { game.retry(); soldiers.reset(); fx.ammo(game.taken); world.lightOn = game.stage < 2; ui.clear(); mark(); } play(); } });
+document.addEventListener('pointerlockchange', () => { playing = document.pointerLockElement === canvas; if (playing) { void sound.start(); ui.show('game'); } else { sound.stop(); release(); if (ui.screen === 'game' && !over) ui.show('pause'); } });
 const doors: Record<string, number> = { backdoor: 0, gate: 0 }; let over = 0;
 const read = (): Input => { const k = (...c: string[]) => c.some((x) => keys.has(x)), s = 0.0021 * settings.look * (1 - 0.4 * game.player.aim), i = { ...idle(), mx: +k('KeyD', 'ArrowRight') - +k('KeyA', 'ArrowLeft'), mz: +k('KeyW', 'ArrowUp') - +k('KeyS', 'ArrowDown'), yaw: mouse.x * s, pitch: mouse.y * s * (settings.invert ? -1 : 1), jump: k('Space'), crouch: k('KeyC', 'ControlLeft'), sprint: k('ShiftLeft'), fire: mouse.fire, aim: mouse.aim, reload: k('KeyR'), use: k('KeyE') }; mouse.x = mouse.y = 0; return i; };
 
@@ -36,9 +37,9 @@ const V = (a: readonly number[]) => ({ x: a[0], y: a[1], z: a[2] }), side = new 
 /** Where the muzzle of the hands' own scene is in the world. */
 const muzzle = () => { const k = Math.tan(camera.fov * Math.PI / 360) / Math.tan(hands.camera.fov * Math.PI / 360); return gunAt.set(hands.muzzle.x * k, hands.muzzle.y * k, hands.muzzle.z).applyMatrix4(camera.matrixWorld); };
 function tell(e: Event) {
-  ui.tell(e); if (e.t === 'lightOut') world.lightOn = false; if (e.t === 'pickup') fx.ammo(game.taken); if (e.t === 'won') over = 13; if (e.t === 'fallen') over = 1.6;
-  if (e.t === 'shot') { hands.shot(); const m = muzzle(); fx.flash(m); fx.tracer(m, V(e.to)); side.set(1, 0, 0).applyQuaternion(camera.quaternion); fx.casing(m.clone().addScaledVector(side, 0.03).add(new THREE.Vector3(0, 0, 0.25).applyQuaternion(camera.quaternion)), side, floorAt(game.player.x, game.player.y + 0.1, game.player.z, 0.2)); const k = material(e.box, e.to[0], e.to[2]); if (e.hit === 'guard') fx.impact(V(e.to), V(e.normal), 'stone', false); else if (e.hit !== 'air') fx.impact(V(e.to), V(e.normal), k, k !== 'water' && k !== 'salt'); shake = 1; }
-  if (e.t === 'guardShot') { soldiers.shot(e.id); const m = soldiers.muzzle(e.id, new THREE.Vector3()) ?? V(e.from); fx.flash(m, 9); fx.puff(m.x, m.y, m.z, { x: 0, y: 0, z: 0 }, { life: 0.05, size: 0.5, c: [1, 0.8, 0.45, 1] }); fx.tracer(m, V(e.to), 0xffc27a); if (!e.hit && (e.normal[0] || e.normal[1] || e.normal[2])) fx.impact(V(e.to), V(e.normal), 'stone'); }
+  ui.tell(e); sound.tell(e, camera.position, surfaceAt, game.weapon.mag); if (e.t === 'lightOut') world.lightOn = false; if (e.t === 'pickup') fx.ammo(game.taken); if (e.t === 'won') over = 13; if (e.t === 'fallen') over = 1.6;
+  if (e.t === 'shot') { hands.shot(); const m = muzzle(); fx.flash(m); fx.tracer(m, V(e.to)); side.set(1, 0, 0).applyQuaternion(camera.quaternion); fx.casing(m.clone().addScaledVector(side, 0.03).add(new THREE.Vector3(0, 0, 0.25).applyQuaternion(camera.quaternion)), side, floorAt(game.player.x, game.player.y + 0.1, game.player.z, 0.2)); const k = material(e.box, e.to[0], e.to[2]); if (e.hit === 'guard') fx.impact(V(e.to), V(e.normal), 'stone', false); else if (e.hit !== 'air') { fx.impact(V(e.to), V(e.normal), k, k !== 'water' && k !== 'salt'); sound.impact(k, V(e.to)); } shake = 1; }
+  if (e.t === 'guardShot') { soldiers.shot(e.id); const m = soldiers.muzzle(e.id, new THREE.Vector3()) ?? V(e.from); fx.flash(m, 9); fx.puff(m.x, m.y, m.z, { x: 0, y: 0, z: 0 }, { life: 0.05, size: 0.5, c: [1, 0.8, 0.45, 1] }); fx.tracer(m, V(e.to), 0xffc27a); if (!e.hit && (e.normal[0] || e.normal[1] || e.normal[2])) { fx.impact(V(e.to), V(e.normal), 'stone'); if (Math.hypot(e.to[0] - game.player.x, e.to[2] - game.player.z) < 9) sound.impact('stone', V(e.to)); } }
   if (e.t === 'guardHit') marker(e.dead, e.head);
   if (e.t === 'hurt') pain(e.x, e.z);
   if (e.t === 'move' && e.kind === 'land') hands.landed(e.power);
@@ -51,7 +52,7 @@ let bot: import('./sim/bot.ts').Bot | null = null, shake = 0, prev = { x: 0, y: 
 function draw(dt: number, a = 1) {
   const p = game.player; for (const e of game.take()) tell(e);
   v.set(prev.x + (p.x - prev.x) * a, prev.y + (eye(p) - prev.y) * a, prev.z + (p.z - prev.z) * a); shake *= Math.exp(-dt * 14); camera.position.copy(v); camera.rotation.set(p.pitch + shake * 0.004, p.yaw, (Math.random() - 0.5) * shake * 0.004, 'YXZ'); const fov = FOV - 20 * p.aim + (p.sprinting ? 4 : 0) + (p.slide > 0 ? 4 : 0); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 14); camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
-  soldiers.update(game, dt, v); hands.update(game, Math.max(dt, 1e-3)); fx.update(dt, renderer.domElement.height / Math.tan(camera.fov * Math.PI / 360) / 2); if (world.update(dt, v, tick++)) renderer.shadowMap.needsUpdate = true;
+  soldiers.update(game, dt, v); hands.update(game, Math.max(dt, 1e-3)); fx.update(dt, renderer.domElement.height / Math.tan(camera.fov * Math.PI / 360) / 2, (at) => sound.casing(at)); sound.update(dt, v, p.yaw, p.hp, game.squad.fighting); if (world.update(dt, v, tick++)) renderer.shadowMap.needsUpdate = true;
   for (const id of ['backdoor', 'gate']) { const want = isGone(id) ? 1 : 0; if (doors[id] !== want) { doors[id] = want ? Math.min(1, doors[id] + dt * (id === 'gate' ? 0.35 : 1.4)) : 0; } world.setDoor(id, doors[id]); }
   const o = game.objective; if (o) { spot.set(o.at.x, o.at.y, o.at.z).applyMatrix4(camera.matrixWorldInverse); const front = spot.z < 0, far = Math.hypot(o.at.x - p.x, o.at.z - p.z); spot.applyMatrix4(camera.projectionMatrix); ui.update(game, { x: spot.x / 2 + 0.5, y: 0.5 - spot.y / 2, front, far }); } else ui.update(game, null);
   renderer.info.reset(); renderer.clear(); renderer.render(world.scene, camera); renderer.clearDepth(); renderer.render(hands.scene, hands.camera);
@@ -70,8 +71,8 @@ function frame(now: number) {
 await world.build(renderer, load); await Promise.all([hands.build(load, world.env), soldiers.build(load), fx.build(load)]); world.scene.add(fx.group, soldiers.group); soldiers.update(game, 0, new THREE.Vector3(0, 0, 0)); fit(); await renderer.compileAsync(world.scene, camera); await renderer.compileAsync(hands.scene, hands.camera); document.body.classList.add('ready'); requestAnimationFrame(frame);
 Object.assign(window, { __night: {
   manual: (on: boolean) => { manual = on; }, place: (x: number, z: number, yaw = 0, pitch = 0, y = 0) => { Object.assign(game.player, newPlayer({ x, z, yaw }), { pitch, y }); mark(); draw(0.016); }, draw,
-  run: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) { mark(); game.step({ ...idle(), ...i }); draw(1 / 60); } }, game: () => game, show: () => { ui.show('game'); }, over: () => { over = 0.1; }, fresh,
+  run: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) { mark(); game.step({ ...idle(), ...i }); draw(1 / 60); } }, game: () => game, level: () => sound.level(), show: () => { ui.show('game'); }, over: () => { over = 0.1; }, fresh,
   /** Lets the test bot play n steps, or until something of this kind happens. */
   bot: async (n: number, x: number, z: number, until = '', use = false, every = 1) => { const { Bot, GOOD } = await import('./sim/bot.ts'); bot ??= new Bot(GOOD); bot.go(x, z); bot.use = use; for (let k = 0; k < n; k++) { mark(); const i = bot.input(game), o = game.objective; if (i.use && o) i.yaw = -Math.max(-0.1, Math.min(0.1, Math.atan2(Math.sin(Math.atan2(-(o.at.x - game.player.x), -(o.at.z - game.player.z)) - game.player.yaw), Math.cos(Math.atan2(-(o.at.x - game.player.x), -(o.at.z - game.player.z)) - game.player.yaw)))); game.step(i); const hit = until && game.events.some((e) => e.t === until); if (hit || k % every === every - 1) draw(every / 60); if (hit) return true; } return false; },
-  state: () => { const p = game.player; return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, h: p.h, aim: p.aim, hp: p.hp, moods: game.squad.guards.map((g) => g.mood), screen: ui.screen, stage: game.stage, won: game.won, time: game.time, mag: game.weapon.mag, reserve: game.weapon.reserve, playing, quality, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
+  state: () => { const p = game.player; return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, h: p.h, aim: p.aim, hp: p.hp, moods: game.squad.guards.map((g) => g.mood), screen: ui.screen, played: { ...sound.played }, stage: game.stage, won: game.won, time: game.time, mag: game.weapon.mag, reserve: game.weapon.reserve, playing, quality, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
 } });

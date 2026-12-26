@@ -32,7 +32,7 @@ export class Fx {
   }
   tracer(from: THREE.Vector3Like, to: THREE.Vector3Like, colour = 0xffd9a0) { const l = this.lines[this.line]; this.line = (this.line + 1) % LINES; l.a.copy(from as THREE.Vector3); l.d.set(to.x - from.x, to.y - from.y, to.z - from.z); l.l = l.d.length(); l.d.divideScalar(l.l || 1); l.t = 0; l.m.material.color.setHex(colour); }
   flash(at: THREE.Vector3Like, power = 14) { this.light.position.copy(at as THREE.Vector3); this.light.intensity = power; }
-  casing(at: THREE.Vector3, side: THREE.Vector3, floor: number) { const s = this.shells[this.shell]; this.shell = (this.shell + 1) % BRASS; s.p.copy(at); s.v.copy(side).multiplyScalar(1.7 + Math.random() * 0.6); s.v.y = 2.1 + Math.random() * 0.6; s.r.set(Math.random() * 6, Math.random() * 6, 1); s.s = 18 + Math.random() * 12; s.t = 0; s.floor = floor + 0.008; }
+  casing(at: THREE.Vector3, side: THREE.Vector3, floor: number) { const s = this.shells[this.shell]; this.shell = (this.shell + 1) % BRASS; s.p.copy(at); s.v.copy(side).multiplyScalar(1.7 + Math.random() * 0.6); s.v.y = 1.1 + Math.random() * 0.4; s.r.set(Math.random() * 6, Math.random() * 6, 1); s.s = 18 + Math.random() * 12; s.t = 0; s.floor = floor + 0.008; }
   /** Calls back when a casing first touches the floor. */
   update(dt: number, height: number, clink?: (at: THREE.Vector3) => void) {
     this.mat.uniforms.h.value = height; this.light.intensity *= Math.exp(-dt * 26); if (this.light.intensity < 0.05) this.light.intensity = 0;
