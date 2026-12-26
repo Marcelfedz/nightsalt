@@ -5,7 +5,7 @@
 | What | Author | Licence |
 |---|---|---|
 | Soldier: [FREE [Military Soldier] RIGGED](https://sketchfab.com/3d-models/free-military-soldier-rigged-e9c56308a67d4a3db62e914fafa4d198) | BAMEN | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| First-person arms, from [fps animated smg](https://sketchfab.com/3d-models/fps-animated-smg-ea3dad7478624495a5a46f40127b0579) | DJMaesen | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| First-person arms and the guards' submachine gun, from [fps animated smg](https://sketchfab.com/3d-models/fps-animated-smg-ea3dad7478624495a5a46f40127b0579) | DJMaesen | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Adaptation of both models, and the edited gunshots | [Operation Steel Tide](https://github.com/AetherRadar/operation-steel-tide) | MIT |
 | Soldier animations | [Quaternius](https://quaternius.com) | CC0 |
 | Pistol, crates, barrels, barriers, radio, surfaces and sky | [Poly Haven](https://polyhaven.com) | CC0 |

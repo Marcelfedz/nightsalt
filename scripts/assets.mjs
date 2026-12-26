@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import sharp from 'sharp';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, meshopt, prune, resample, simplify, textureCompress, weld } from '@gltf-transform/functions';
+import { dedup, join, meshopt, palette, prune, resample, simplify, textureCompress, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 
 const force = process.argv.includes('--force'), OUT = 'public/assets/', CACHE = '.cache/dl/';
@@ -60,8 +60,10 @@ const KEEP = new Set(['aim_crouch_idle', 'aim_idle', 'aim_run', 'aim_walk', 'dea
 if (!existsSync(OUT + 'soldier.glb') || force) {
   const d = await io.read(await get(TIDE + 'models/bamen_military_soldier/bamen_military_soldier_animated.glb', 'soldier.glb'));
   for (const a of d.getRoot().listAnimations()) if (!KEEP.has(a.getName())) a.dispose();
+  await d.transform(palette({ min: 2 }), join({ keepNamed: false })); // eleven plain materials become one
   await pack(d, OUT + 'soldier.glb');
 }
+if (!existsSync(OUT + 'smg.glb') || force) await pack(await io.read(await get(TIDE + 'models/djmaesen_smg45/smg45_weapon.glb', 'smg.glb')), OUT + 'smg.glb', { tex: 512, ratio: 0.3 });
 if (!existsSync(OUT + 'arms.glb') || force) await pack(await io.read(await get(TIDE + 'models/djmaesen_smg45/smg45_pistol_service_arms.glb', 'arms.glb')), OUT + 'arms.glb', { ratio: 0.8 });
 // Recordings of real firearms and footsteps (CC0)
 const sounds = { shot: 'p226/p226_player_near', shot_far: 'p226/p226_enemy_distant', smg: 'mp5a5/mp5a5_world', smg_far: 'mp5a5/mp5a5_enemy_distant' };
