@@ -39,10 +39,10 @@ export function softShadows(metresPerMap: number, depth: number) {
   const c = THREE.ShaderChunk.shadowmap_pars_fragment, from = c.indexOf('vec2 texelSize = vec2( 1.0 ) / shadowMapSize;'), to = c.indexOf(') * 0.2;', from) + 8; if (from < 0 || to < 8) throw new Error('the shadow code of three has changed');
   THREE.ShaderChunk.shadowmap_pars_fragment = c.slice(0, from) + `
     float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2, unit = 1. / ${metresPerMap.toFixed(1)}, gap = 0.;
-    for ( int i = 0; i < 4; i ++ ) { float g = float( i * i ) * .9 + .25; gap = max( gap, g * ( 1. - texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 4, phi ) * unit * ( .12 + g * .07 ), shadowCoord.z - g / ${depth.toFixed(1)} ) ) ) ); }
-    float blur = unit * clamp( .035 + gap * .075, .035, .6 ); shadow = 0.;
-    for ( int i = 0; i < 8; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 8, phi ) * blur, shadowCoord.z ) );
-    shadow *= .125;` + c.slice(to);
+    for ( int i = 0; i < 4; i ++ ) { float g = float( i * i ) * .9 + .25; gap = max( gap, g * ( 1. - textureLod( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 4, phi ) * unit * ( .12 + g * .07 ), shadowCoord.z - g / ${depth.toFixed(1)} ), 0. ) ) ); }
+    float blur = unit * clamp( .035 + gap * .075, .035, .6 ); shadow = 0.; int taps = gap < .01 ? 3 : 8; // nothing casts here: three looks are enough
+    for ( int i = 0; i < taps; i ++ ) shadow += textureLod( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, taps, phi ) * blur, shadowCoord.z ), 0. );
+    shadow /= float( taps );` + c.slice(to);
 }
 
 /**

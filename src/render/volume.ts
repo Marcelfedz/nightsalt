@@ -5,15 +5,15 @@
  */
 import * as THREE from 'three';
 import { AO } from '../sim/aogrid.ts';
-import { SUN } from './world.ts';
-const STEPS = 14, FAR = 46, VERT = 'varying vec2 uv0; void main() { uv0 = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }';
+import { LAMPS, SUN } from './world.ts';
+const STEPS = 11, FAR = 46, VERT = 'varying vec2 uv0; void main() { uv0 = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }';
 export class Volume {
   private main: THREE.WebGLRenderTarget; private air: THREE.WebGLRenderTarget; private quad: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private scene = new THREE.Scene(); private cam = new THREE.Camera(); private march: THREE.ShaderMaterial; private join: THREE.ShaderMaterial;
   constructor(sky: { value: THREE.Data3DTexture | null }, open: number) {
-    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); this.air = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); this.air = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     const three = (n: number) => Array.from({ length: n }, () => new THREE.Vector3());
-    this.march = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VERT, uniforms: { depth: { value: this.main.depthTexture }, sunMap: { value: null }, sunMatrix: { value: new THREE.Matrix4() }, unproject: { value: new THREE.Matrix4() }, world: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, sunDir: { value: SUN }, sunColour: { value: new THREE.Color() }, skyMap: sky, lampAt: { value: three(3) }, lampColour: { value: three(3) }, lampReach: { value: [1, 1, 1] }, shift: { value: 0 } },
-      fragmentShader: `precision highp sampler3D; precision highp sampler2DShadow; varying vec2 uv0; uniform sampler2D depth; uniform sampler2DShadow sunMap; uniform sampler3D skyMap; uniform mat4 sunMatrix, unproject, world; uniform vec3 eye, sunDir, sunColour, lampAt[3], lampColour[3]; uniform float lampReach[3], shift;
+    this.march = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VERT, uniforms: { depth: { value: this.main.depthTexture }, sunMap: { value: null }, sunMatrix: { value: new THREE.Matrix4() }, unproject: { value: new THREE.Matrix4() }, world: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, sunDir: { value: SUN }, sunColour: { value: new THREE.Color() }, skyMap: sky, lampAt: { value: three(LAMPS) }, lampColour: { value: three(LAMPS) }, lampReach: { value: Array(LAMPS).fill(1) }, shift: { value: 0 } },
+      fragmentShader: `precision highp sampler3D; precision highp sampler2DShadow; varying vec2 uv0; uniform sampler2D depth; uniform sampler2DShadow sunMap; uniform sampler3D skyMap; uniform mat4 sunMatrix, unproject, world; uniform vec3 eye, sunDir, sunColour, lampAt[${LAMPS}], lampColour[${LAMPS}]; uniform float lampReach[${LAMPS}], shift;
         void main() {
           vec4 v = unproject * vec4(uv0 * 2. - 1., texture2D(depth, uv0).r * 2. - 1., 1.); v.xyz /= v.w; vec3 ray = (world * vec4(v.xyz, 0.)).xyz; float whole = length(ray), len = min(whole, ${FAR.toFixed(1)}); ray /= whole;
           float c = dot(ray, sunDir), g = .62, phase = .035 + .1 * (1. - g * g) / pow(1. + g * g - 2. * g * c, 1.5), stepLen = len / ${STEPS.toFixed(1)}, jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + shift), sun = 0., lost = 1.;
@@ -22,7 +22,7 @@ export class Volume {
             float thick = mix(.0021 * exp(-max(p.y, 0.) * .2), .085, smoothstep(.35, .8, inside)); vec4 s = sunMatrix * vec4(p, 1.); s.xyz /= s.w; float lit = all(greaterThan(s.xyz, vec3(0.))) && all(lessThan(s.xyz, vec3(1.))) ? texture(sunMap, vec3(s.xy, s.z - .001)) : 1.; lost *= exp(-thick * stepLen); sun += lit * thick * stepLen * lost;
           }
           vec3 sum = sunColour * sun * phase;
-          for (int i = 0; i < 3; i++) { vec3 o = lampAt[i] - eye; float b = dot(o, ray), h = sqrt(max(dot(o, o) - b * b, .02)); sum += lampColour[i] * (atan((len - b) / h) + atan(b / h)) / h * .0011 * smoothstep(lampReach[i], 0., h); } // light around a lamp, exact for even air
+          for (int i = 0; i < ${LAMPS}; i++) { vec3 o = lampAt[i] - eye; float b = dot(o, ray), h = sqrt(max(dot(o, o) - b * b, .02)); sum += lampColour[i] * (atan((len - b) / h) + atan(b / h)) / h * .0011 * smoothstep(lampReach[i], 0., h); } // light around a lamp, exact for even air
           gl_FragColor = vec4(sum, whole);
         }` });
     this.join = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: VERT, uniforms: { picture: { value: this.main.texture }, air: { value: this.air.texture }, depth: { value: this.main.depthTexture }, unproject: this.march.uniforms.unproject, texel: { value: new THREE.Vector2() }, glare: { value: 1 } },
