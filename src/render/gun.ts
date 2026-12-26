@@ -29,7 +29,7 @@ export class Hands {
     this.backV += (-this.back * 330 - this.backV * 25) * dt; this.back += this.backV * dt; this.fire = Math.max(0, this.fire - dt * 11); this.land *= Math.exp(-dt * 9); this.dip += (this.land - this.dip) * damp(22);
     const t = w.reload > 0 ? 1 - w.reload / w.reloadFrom : 1, down = bump(t, 0, 0.18, 0.78, 1), s = Math.sin(this.bob), c = Math.cos(this.bob * 2), b = this.pace * (1 - 0.88 * aim), idle = Math.sin(game.time * 1.6) * 0.0016 * (1 - 0.7 * aim);
     // hip: low and to the right; aimed: the sights on the centre line; running: tucked in; reloading: tilted to show the grip
-    const hip = [0.125, -0.305, -0.47], sight = [0.002, -0.213, -0.44], L = (k: number) => hip[k] + (sight[k] - hip[k]) * aim;
+    const hip = [0.135, -0.31, -0.52], sight = [0.002, -0.213, -0.56], L = (k: number) => hip[k] + (sight[k] - hip[k]) * aim;
     this.rig.position.set(L(0) + s * 0.014 * b - this.sway.x * 0.35 + this.run * -0.03 + down * -0.02, L(1) - Math.abs(c) * 0.011 * b + idle - this.dip * 0.05 - this.run * 0.055 + down * 0.035 - (p.slide > 0 ? 0.02 : 0), L(2) + this.back * 0.42 + this.run * 0.06);
     this.rig.rotation.set(this.back * (1.25 - 0.65 * aim) + this.sway.y * 0.9 - this.run * 0.42 + down * 0.22, this.sway.x * 1.1 + this.run * 0.5 + down * 0.16, -this.sway.x * 0.8 + s * 0.02 * b - down * 0.42 - (p.slide > 0 ? 0.12 : 0));
     // slide, hammer and trigger; the slide stays back on an empty magazine

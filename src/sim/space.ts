@@ -73,7 +73,7 @@ const G = 0.5, GX = Math.round((BOUNDS.x1 - BOUNDS.x0) / G), GZ = Math.round((BO
 const floor = new Float32Array(GX * GZ), open = new Uint8Array(GX * GZ);
 const gx = (i: number) => BOUNDS.x0 + (i % GX + 0.5) * G, gz = (i: number) => BOUNDS.z0 + (Math.floor(i / GX) + 0.5) * G;
 export function fillGrid() {
-  for (let i = 0; i < floor.length; i++) { const x = gx(i), z = gz(i); let f = floorAt(x, STEP, z, 0.05); if (!free(x, f, z, 0.34, 1.75)) { const up = floorAt(x, 0.95, z, 0.3); open[i] = up > f && free(x, up, z, 0.3, 1.75) ? 1 : 0; f = up; } else open[i] = 1; floor[i] = f; }
+  for (let i = 0; i < floor.length; i++) { const x = gx(i), z = gz(i); let f = floorAt(x, STEP, z, 0.05); if (!free(x, f, z, 0.38, 1.75)) { const up = floorAt(x, 0.95, z, 0.38); open[i] = up > f && free(x, up, z, 0.38, 1.75) ? 1 : 0; f = up; } else open[i] = 1; floor[i] = f; }
 }
 fillGrid();
 const near = (x: number, z: number) => {
