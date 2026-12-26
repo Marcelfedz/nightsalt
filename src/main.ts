@@ -7,7 +7,7 @@ import { Sound } from './audio.ts';
 import { Fx } from './render/fx.ts';
 import { Hands } from './render/gun.ts';
 import { Soldiers } from './render/soldiers.ts';
-import { World } from './render/world.ts';
+import { SUN, World } from './render/world.ts';
 import { Game, type Event } from './sim/game.ts';
 import { inPan, type Box } from './sim/map.ts';
 import { eye, idle, newPlayer, surfaceAt, type Input } from './sim/player.ts';
@@ -53,7 +53,7 @@ let bagOpen = false, bot: import('./sim/bot.ts').Bot | null = null, shake = 0, p
 function draw(dt: number, a = 1) {
   const p = game.player; for (const e of game.take()) tell(e);
   v.set(prev.x + (p.x - prev.x) * a, prev.y + (eye(p) - prev.y) * a, prev.z + (p.z - prev.z) * a); shake *= Math.exp(-dt * 14); camera.position.copy(v); camera.rotation.set(p.pitch + shake * 0.004, p.yaw, (Math.random() - 0.5) * shake * 0.004, 'YXZ'); const fov = FOV - game.weapon.spec.zoom * p.aim + (p.sprinting ? 4 : 0) + (p.slide > 0 ? 4 : 0); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 14); camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
-  soldiers.update(game, dt, v); hands.update(game, Math.max(dt, 1e-3)); fx.update(dt, renderer.domElement.height / Math.tan(camera.fov * Math.PI / 360) / 2, (at) => sound.casing(at)); sound.update(dt, v, p.yaw, p.hp, game.squad.fighting, ray(p.x, eye(p), p.z, 0, 1, 0, 9).d < 9); if (world.update(dt, v, tick++)) renderer.shadowMap.needsUpdate = true;
+  soldiers.update(game, dt, v); hands.light(world.sky.at(p.x, eye(p), p.z), ray(p.x, eye(p), p.z, SUN.x, SUN.y, SUN.z, 60).d < Infinity ? 0.06 : 1, dt); hands.update(game, Math.max(dt, 1e-3)); fx.update(dt, renderer.domElement.height / Math.tan(camera.fov * Math.PI / 360) / 2, (at) => sound.casing(at)); sound.update(dt, v, p.yaw, p.hp, game.squad.fighting, ray(p.x, eye(p), p.z, 0, 1, 0, 9).d < 9); if (world.update(dt, v, tick++)) renderer.shadowMap.needsUpdate = true;
   for (const id of ['backdoor', 'gate']) { const want = isGone(id) ? 1 : 0; if (doors[id] !== want) { doors[id] = want ? Math.min(1, doors[id] + dt * (id === 'gate' ? 0.35 : 1.4)) : 0; } world.setDoor(id, doors[id]); }
   const o = game.objective; if (o) { spot.set(o.at.x, o.at.y, o.at.z).applyMatrix4(camera.matrixWorldInverse); const front = spot.z < 0, far = Math.hypot(o.at.x - p.x, o.at.z - p.z); spot.applyMatrix4(camera.projectionMatrix); ui.update(game, { x: spot.x / 2 + 0.5, y: 0.5 - spot.y / 2, front, far }); } else ui.update(game, null);
   renderer.info.reset(); renderer.clear(); renderer.render(world.scene, camera); renderer.clearDepth(); renderer.render(hands.scene, hands.camera);
@@ -69,7 +69,7 @@ function frame(now: number) {
   if (ui.screen === 'title' || ui.screen === 'end') title(now / 1000, dt); else draw(dt, playing ? left * 60 : 1);
   if (++slow > 90) { slow = 0; const m = [...times].sort((x, y) => x - y)[45], q = m > 0.0185 ? Math.max(0.55, quality - 0.1) : quality; if (q !== quality) { quality = q; fit(); } }
 }
-await world.build(renderer, load); await Promise.all([hands.build(load, world.env), soldiers.build(load), fx.build(load), fx.arms(load)]); ui.bag(hands.portraits(renderer)); world.scene.add(fx.group, soldiers.group); soldiers.update(game, 0, new THREE.Vector3(0, 0, 0)); fit(); await renderer.compileAsync(world.scene, camera); await renderer.compileAsync(hands.scene, hands.camera); document.body.classList.add('ready'); requestAnimationFrame(frame);
+await world.build(renderer, load); await Promise.all([hands.build(load, world.env), soldiers.build(load), fx.build(load), fx.arms(load)]); ui.bag(hands.portraits(renderer)); world.scene.add(fx.group, soldiers.group); soldiers.update(game, 0, new THREE.Vector3(0, 0, 0)); world.shade(); fit(); await renderer.compileAsync(world.scene, camera); await renderer.compileAsync(hands.scene, hands.camera); document.body.classList.add('ready'); requestAnimationFrame(frame);
 Object.assign(window, { __night: {
   manual: (on: boolean) => { manual = on; }, place: (x: number, z: number, yaw = 0, pitch = 0, y = 0) => { Object.assign(game.player, newPlayer({ x, z, yaw }), { pitch, y }); mark(); draw(0.016); }, draw,
   run: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) { mark(); game.step({ ...idle(), ...i }); draw(1 / 60); } }, game: () => game, bag: (on: boolean) => { bagOpen = on; }, level: () => sound.level(), show: () => { ui.show('game'); }, over: () => { over = 0.1; }, fresh,
