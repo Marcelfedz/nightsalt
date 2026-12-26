@@ -54,10 +54,9 @@ await pool(surfaces, 3, async (id) => {
 // Cloth for the uniforms: only its brightness is used (CC0)
 if (!existsSync(OUT + 'tex/linen.webp') || force) { const f = await files('rough_linen'); await sharp(await get(f.Diffuse['1k'].jpg.url, 'linen.jpg')).resize(512).greyscale().normalise().webp({ quality: 80 }).toFile(OUT + 'tex/linen.webp'); console.log(size(OUT + 'tex/linen.webp')); }
 // Poly Haven sky (CC0): a small HDR for the light, a sharper picture to look at
-{
-  const f = await files('qwantani_dusk_2_puresky');
-  if (!existsSync(OUT + 'sky.hdr') || force) { writeFileSync(OUT + 'sky.hdr', readFileSync(await get(f.hdri['1k'].hdr.url, 'sky.hdr'))); console.log(size(OUT + 'sky.hdr')); }
-  if (!existsSync(OUT + 'sky.webp') || force) { await sharp(await get(f.tonemapped.url, 'sky.jpg'), { limitInputPixels: false }).resize(4096).webp({ quality: 86 }).toFile(OUT + 'sky.webp'); console.log(size(OUT + 'sky.webp')); }
+for (const [id, name] of [['qwantani_dusk_2_puresky', 'sky'], ['qwantani_moonrise_puresky', 'night']]) {
+  const f = await files(id), hdr = `${OUT}${name}.hdr`, picture = `${OUT}${name}.webp`; if (!existsSync(hdr) || force) { writeFileSync(hdr, readFileSync(await get(f.hdri['1k'].hdr.url, `${name}.hdr`))); console.log(size(hdr)); }
+  if (!existsSync(picture) || force) { await sharp(await get(f.tonemapped.url, `${name}.jpg`), { limitInputPixels: false }).resize(4096).webp({ quality: 86 }).toFile(picture); console.log(size(picture)); }
 }
 // Soldier and first-person arms (CC BY 4.0), as adapted by Operation Steel Tide
 const TIDE = 'https://raw.githubusercontent.com/AetherRadar/operation-steel-tide/main/assets/';

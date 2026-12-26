@@ -38,6 +38,7 @@ export const SPOKEN: Record<string, number> = {
   "they-noticed-the-back-door-is-open-now-go-through-the-yard": 3.96,
   "they-ve-seen-you-get-behind-the-salt": 2.2,
   "think-mara-one-call-and-every-one-of-them-knows-where-you-ar": 4.59,
+  "two-hundred-aboard-she-said": 2.16,
   "who-is-this": 1.31,
   "you-are-breaking-up-island-say-again": 2.48,
   "you-said-nobody-sails-tonight": 2.23,

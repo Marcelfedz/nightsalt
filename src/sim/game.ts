@@ -39,6 +39,8 @@ export class Game {
   /** Close enough to the thing that has to be used, and looking roughly at it. */
   get canUse() { const s = this.objective, p = this.player; if (!s?.hold || Math.hypot(s.at.x - p.x, s.at.z - p.z) > s.hold.reach) return false; const [fx, , fz] = forward(p.yaw, 0), d = Math.hypot(s.at.x - p.x, s.at.z - p.z) || 1; return ((s.at.x - p.x) * fx + (s.at.z - p.z) * fz) / d > 0.35 || d < 0.6; }
   private checkpoint(from: { x: number; z: number; yaw: number }) { this.save = { stage: this.stage, from, dead: this.squad.guards.filter((g) => g.mood === 'dead').map((g) => g.id), guns: this.weapon.copy(), now: this.weapon.next ?? this.weapon.now, taken: [...this.taken], searched: [...this.searched], looted: [...this.looted], opened: [...this.opened], called: [...this.called] }; for (const id of this.weapon.owned) { const g = this.save.guns[id]!, s = GUNS[id]; g.mag = s.mag; g.reserve = Math.max(g.reserve, s.start); } this.say({ t: 'checkpoint' }); }
+  /** The guns she has right now are the ones she starts the mission with. */
+  arm() { this.save.guns = this.weapon.copy(); this.save.now = this.weapon.next ?? this.weapon.now; }
   private next() { this.stage++; this.hold = 0; const s = stages[this.stage]; this.siege = s.defend?.seconds ?? 0; this.lines = [...s.say]; this.lineEnd = Math.min(this.lineEnd, this.time + 0.4); this.say({ t: 'goal', text: s.goal }); this.checkpoint(s.from); }
   /** Back to the last checkpoint: whoever was down then stays down, the rest are on patrol again. */
   retry() {

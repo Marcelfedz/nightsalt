@@ -1,4 +1,5 @@
 /** Everything that is not played on but has to be believed: the land around, rocks, dry grass, and a sea that knows where the bottom is. */
+import { MISSION } from '../sim/map.ts';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { FLAT, inland, land, rough, SEA } from '../sim/land.ts';
@@ -13,7 +14,7 @@ export function terrain() {
   for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const x = 8 + warp(i / NX * 2 - 1, 130, 190), z = -6 + warp(j / NZ * 2 - 1, 130, 300); pos.push(x, land(x, z), z); uv.push(x / 5, z / 5); }
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1, mx = (pos[a * 3] + pos[d * 3]) / 2, mz = (pos[a * 3 + 2] + pos[d * 3 + 2]) / 2; if (mx > FLAT.x0 + 3 && mx < FLAT.x1 - 3 && mz > FLAT.z0 + 3 && mz < FLAT.z1 - 3) continue; idx.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const sand = { c: get('damp_sand_c', true), n: get('damp_sand_n') }, rock = { c: get('rock_face_03_c', true), n: get('rock_face_03_n') }, m = new THREE.MeshStandardMaterial({ map: get('withered_grass_c', true), normalMap: get('withered_grass_n'), roughness: 0.95, metalness: 0 });
+  const sand = { c: get('damp_sand_c', true), n: get('damp_sand_n') }, rock = { c: get('rock_face_03_c', true), n: get('rock_face_03_n') }, m = new THREE.MeshStandardMaterial({ color: MISSION === 2 ? 0x66728a : 0xffffff, map: get('withered_grass_c', true), normalMap: get('withered_grass_n'), roughness: 0.95, metalness: 0 });
   patch(m, { key: 'terrain', run: (s) => { Object.assign(s.uniforms, { sandC: { value: sand.c }, sandN: { value: sand.n }, rockC: { value: rock.c }, rockN: { value: rock.n } });
     s.vertexShader = swap(swap(s.vertexShader, 'common', 'varying vec3 vW; varying vec3 vUp;'), 'begin_vertex', 'vW = position; vUp = normal;');
     s.fragmentShader = swap(swap(swap(swap(s.fragmentShader, 'common', `varying vec3 vW; varying vec3 vUp; uniform sampler2D sandC, sandN, rockC, rockN; ${NOISE}\nfloat kSand, kRock, kWet;`),
@@ -31,7 +32,7 @@ export class Sea {
   constructor(waves: THREE.Texture) {
     const N = 384, R = { x: -170, z: -150, w: 400, d: 400 }, data = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = R.x + (i + 0.5) / N * R.w, z = R.z + (j + 0.5) / N * R.d, quay = x > FLAT.x0 && x < FLAT.x1 && z > FLAT.z0 && z < FLAT.z1 ? 1 : land(x, z) - SEA; data[j * N + i] = Math.max(0, Math.min(255, 128 + quay * 26)); }
     const depth = new THREE.DataTexture(data, N, N, THREE.RedFormat); depth.minFilter = depth.magFilter = THREE.LinearFilter; depth.needsUpdate = true;
-    const g = new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2), m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.13, metalness: 0, normalMap: waves, normalScale: new THREE.Vector2(0.42, 0.42), envMapIntensity: 1.35, transparent: true });
+    const g = new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2), m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.13, metalness: 0, normalMap: waves, normalScale: new THREE.Vector2(0.42, 0.42), envMapIntensity: MISSION === 2 ? 0.7 : 1.35, transparent: true });
     patch(m, { key: 'sea', run: (s) => { Object.assign(s.uniforms, { bed: { value: depth }, clock: this.time });
       s.vertexShader = swap(swap(s.vertexShader, 'common', 'varying vec3 vW;'), 'begin_vertex', 'vW = (modelMatrix * vec4(position, 1.)).xyz;');
       s.fragmentShader = swap(swap(swap(swap(s.fragmentShader, 'common', `varying vec3 vW; uniform sampler2D bed; uniform float clock; ${NOISE}\nfloat foam;`),

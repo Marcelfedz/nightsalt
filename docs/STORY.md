@@ -9,10 +9,22 @@ One night, from dusk to dawn, on a salt-making island in a strait full of rocks.
 | # | Mission | What happens | What it asks of you |
 |---|---|---|---|
 | 1 | Low Tide | Ashore through the salt pans, pump house, harbour light out | Pistol, stealth or noise |
-| 2 | Dead Air | Take back the radio mast | Climb and hold |
+| 2 | Dead Air | Start the generator, call for help, hold the station, answer the ferry, put out the red light | Climb and hold |
 | 3 | Crane Nine | Snipers across the port | Long range |
 | 4 | Blackout | Shut the power station down, learn the truth, get out in the dark | No light, no map |
 | 5 | Relight | Light the beacons again and hold them | Defence |
 | 6 | Nightsalt | Up the lighthouse, Keeper, the lamp, before the ferry arrives | Everything, against the clock |
+
+## Dead Air, step by step
+
+It starts at 21:10, on the road Mara opened at the end of *Low Tide*, and by moonlight. The salt works lie below, with the harbour light out because of her.
+
+1. **Up the road.** She wants to call the mainland. Keeper does not: "They would hear you before anybody else did."
+2. **The generator.** The station has no power. He already mentions the red light on the mast.
+3. **The call.** Somebody answers: the ferry *Merrow*. The signal fades and the batteries have to charge, while the guards come up the hill from three sides.
+4. **The answer.** Two hundred aboard, passing at dawn, and why is the harbour light dark? Mara tries to warn them and the line breaks. Keeper: "They can sound like anybody. Do not answer it again."
+5. **The mast.** She climbs it and puts out the red light. From up there she sees lights on the water. "Fishing boats," says Keeper. "Two hundred aboard, she said."
+
+What the player should be left with: Keeper said nobody sails tonight, twice, and there is a ship out there. Mara doubts him, but she has no proof and nobody else to talk to. The witness on board is not mentioned until *Blackout*.
 
 Rules: no blood, real-looking weapons with invented names, and the lighthouse is visible from every mission.
