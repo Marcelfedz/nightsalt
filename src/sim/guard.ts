@@ -3,7 +3,7 @@
  * around the last place it saw Mara. At most two shoot at the same time, so a fight can be read.
  */
 import { boxes, LANDING, type GuardSpec } from './map.ts';
-import { clear, floorAt, move, path, ray, sees, walkable, type Body, type Point } from './space.ts';
+import { clear, floorAt, ground, move, path, ray, sees, walkable, type Body, type Point } from './space.ts';
 import { eye, RADIUS, TALL, type Player } from './player.ts';
 import { forward } from './weapon.ts';
 type V3 = [number, number, number];
@@ -11,7 +11,7 @@ export const SMG = { gap: 0.105, damage: 8, mag: 24, reload: 2.1, shooters: 2 };
 export type Mood = 'patrol' | 'look' | 'fight' | 'dead';
 export interface Guard extends Body { id: string; spec: GuardSpec; yaw: number; hp: number; mood: Mood; notice: number; seen: number; last: Point; sees: boolean; path: Point[]; leg: number; wait: number; crouch: boolean; run: boolean; aiming: boolean; speed: number; cover: { x: number; z: number; low: boolean } | null; plan: 'cover' | 'hide' | 'peek' | 'push'; until: number; burst: number; next: number; mag: number; reload: number; react: number; hurt: number; died: number; fell: number; stuck: number; first: boolean; peekAt: Point | null; think: number }
 export type GuardEvent = { t: 'guardShot'; id: string; from: V3; to: V3; normal: V3; hit: boolean } | { t: 'spotted'; id: string } | { t: 'heard'; id: string } | { t: 'lost' | 'guardReload' | 'guardPush'; id: string } | { t: 'guardStep'; id: string; x: number; y: number; z: number };
-export const newGuard = (spec: GuardSpec, k: number): Guard => { const [x, z] = spec.route[0], n = spec.route[1] ?? [0, 60]; return { id: spec.id, spec, x, y: floorAt(x, 0.95, z, 0.3), z, vy: 0, ground: false, yaw: Math.atan2(-(n[0] - x), -(n[1] - z)), hp: spec.hp ?? 100, mood: 'patrol', notice: 0, seen: -99, last: { x, z }, sees: false, path: [], leg: 0, wait: k * 0.4, crouch: false, run: false, aiming: false, speed: 0, cover: null, plan: 'cover', until: 0, burst: 0, next: 0, mag: SMG.mag, reload: 0, react: 0, hurt: -9, died: -1, fell: 0, stuck: 0, first: true, peekAt: null, think: k * 0.03 }; };
+export const newGuard = (spec: GuardSpec, k: number): Guard => { const [x, z] = spec.route[0], n = spec.route[1] ?? [0, 60]; return { id: spec.id, spec, x, y: floorAt(x, ground(x, z) + 0.95, z, 0.3), z, vy: 0, ground: false, yaw: Math.atan2(-(n[0] - x), -(n[1] - z)), hp: spec.hp ?? 100, mood: 'patrol', notice: 0, seen: -99, last: { x, z }, sees: false, path: [], leg: 0, wait: k * 0.4, crouch: false, run: false, aiming: false, speed: 0, cover: null, plan: 'cover', until: 0, burst: 0, next: 0, mag: SMG.mag, reload: 0, react: 0, hurt: -9, died: -1, fell: 0, stuck: 0, first: true, peekAt: null, think: k * 0.03 }; };
 export const height = (g: Guard) => g.crouch ? 1.15 : 1.8;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -23,7 +23,7 @@ export function hitGuard(g: Guard, o: V3, d: V3): { d: number; part: 'head' | 'b
   if (y > top * 0.42 && y < top - 0.24 && off < 0.29) return { d: k - 0.2, part: 'body' }; if (y > 0 && y <= top * 0.42 && off < 0.23) return { d: k - 0.15, part: 'leg' }; return null;
 }
 // places beside boxes high enough to hide behind
-const spots = boxes.filter((b) => b.y < 1 && b.h + b.y > 0.95 && b.w < 9 && b.d < 9 && b.skin !== 'gate').flatMap((b) => { const x0 = b.x - b.w / 2 - 0.5, x1 = b.x + b.w / 2 + 0.5, z0 = b.z - b.d / 2 - 0.5, z1 = b.z + b.d / 2 + 0.5, low = b.y + b.h < 1.55, xs = b.w > 1.8 ? [b.x - b.w / 2 + 0.4, b.x + b.w / 2 - 0.4] : [b.x], zs = b.d > 1.8 ? [b.z - b.d / 2 + 0.4, b.z + b.d / 2 - 0.4] : [b.z]; return [...xs.flatMap((x) => [{ x, z: z0, low }, { x, z: z1, low }]), ...zs.flatMap((z) => [{ x: x0, z, low }, { x: x1, z, low }])]; });
+const spots = boxes.filter((b) => !b.land && b.y - ground(b.x, b.z) < 1 && b.h + b.y - ground(b.x, b.z) > 0.9 && b.w < 9 && b.d < 9 && b.skin !== 'gate').flatMap((b) => { const x0 = b.x - b.w / 2 - 0.5, x1 = b.x + b.w / 2 + 0.5, z0 = b.z - b.d / 2 - 0.5, z1 = b.z + b.d / 2 + 0.5, low = b.y + b.h - ground(b.x, b.z) < 1.55, xs = b.w > 1.8 ? [b.x - b.w / 2 + 0.4, b.x + b.w / 2 - 0.4] : [b.x], zs = b.d > 1.8 ? [b.z - b.d / 2 + 0.4, b.z + b.d / 2 - 0.4] : [b.z]; return [...xs.flatMap((x) => [{ x, z: z0, low }, { x, z: z1, low }]), ...zs.flatMap((z) => [{ x: x0, z, low }, { x: x1, z, low }])]; });
 
 export class Squad {
   guards: Guard[] = []; private tokens = new Set<string>();

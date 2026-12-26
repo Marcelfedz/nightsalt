@@ -6,12 +6,12 @@
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import * as dsp from './dsp.mjs';
-import { atGate, ending, silence, slug, spotted, stages } from '../src/sim/mission.ts';
+import { everyLine, slug } from '../src/sim/mission.ts';
 const KEY = process.env.ELEVENLABS_API_KEY, OUT = 'public/assets/voice/', RAW = '.cache/voice/', API = 'https://api.elevenlabs.io/v1/'; mkdirSync(OUT, { recursive: true }); mkdirSync(RAW, { recursive: true });
-const VOICE = { Keeper: 'JBFqnCBsd6RMkjVDRZzb', Mara: 'EXAVITQu4vr4xnSDxMaL', a: 'N2lVS1w4EtoT3dr4eOWO', b: 'SOYHLrjzK2X1ezoPC6cr', c: 'pNInz6obpgDQGcFmaJgB' };
+const VOICE = { Keeper: 'JBFqnCBsd6RMkjVDRZzb', Mara: 'EXAVITQu4vr4xnSDxMaL', Ferry: 'pFZP5JQG7iQjIQuC4Bku', a: 'N2lVS1w4EtoT3dr4eOWO', b: 'SOYHLrjzK2X1ezoPC6cr', c: 'pNInz6obpgDQGcFmaJgB' };
 /** How each line is acted. Keeper is warm and patient, and only slips once. */
-const ACT = { 'nobody-sails-tonight': '[hesitates, then flat]', 'all-of-them-mara': '[soft, final]', 'they-ve-seen-you-get-behind-the-salt': '[urgent]', 'and-for-anyone-at-sea': '[doubtful]', 'you-want-them-all-out': '[suspicious]', 'mara-mara-answer-me': '[worried, over a radio]', 'talk-to-me-mara-please': '[pleading, over a radio]', 'no-not-here-not-yet': '[quiet, bitter, over a radio]', 'who-is-this': '[wary, whispering]', 'hard-to-miss': '[dry]', 'light-s-out': '[breathing hard]' };
-const jobs = [...stages.flatMap((s) => s.say), ...ending, ...spotted, ...atGate, ...silence].map(([who, text]) => ({ id: slug(text), who, text, act: ACT[slug(text)] ?? (who === 'Keeper' ? '[warm, calm, over a radio]' : '[low voice]') }));
+const ACT = { 'that-was-them-mara-they-can-sound-like-anybody-do-not-answer-': '[firm, too quick, over a radio]', 'you-said-nobody-sails-tonight': '[quiet, not convinced]', 'fishing-boats': '[after a pause, light]', 'merrow-listen-to-me-do-not': '[urgent, cut off]', 'they-heard-you-they-are-coming-up-the-hill': '[tense]', 'any-station-any-station-this-is-the-salt-island-we-need-help': '[clear, into a microphone]',  'nobody-sails-tonight': '[hesitates, then flat]', 'all-of-them-mara': '[soft, final]', 'they-ve-seen-you-get-behind-the-salt': '[urgent]', 'and-for-anyone-at-sea': '[doubtful]', 'you-want-them-all-out': '[suspicious]', 'mara-mara-answer-me': '[worried, over a radio]', 'talk-to-me-mara-please': '[pleading, over a radio]', 'no-not-here-not-yet': '[quiet, bitter, over a radio]', 'who-is-this': '[wary, whispering]', 'hard-to-miss': '[dry]', 'light-s-out': '[breathing hard]' };
+const jobs = everyLine.map(([who, text]) => ({ id: slug(text), who, text, act: ACT[slug(text)] ?? (who === 'Ferry' ? '[professional ship officer on a bad radio]' : who === 'Keeper' ? '[warm, calm, over a radio]' : '[low voice]') }));
 const BARKS = { spotted1: ['Contact! She\u2019s right there!', '[shouting]'], spotted2: ['I see her! Open fire!', '[shouting]'], heard1: ['What was that?', '[tense]'], heard2: ['Hold on. I heard something.', '[tense, low]'], lost1: ['I lost her. Keep looking.', '[frustrated]'], reload1: ['Reloading! Cover me!', '[shouting]'], push1: ['Moving up!', '[shouting]'], down1: ['Man down! Man down!', '[shouting, alarmed]'] };
 for (const v of ['a', 'b', 'c']) for (const [k, [text, act]] of Object.entries(BARKS)) jobs.push({ id: `${v}_${k}`, who: v, text, act });
 const EFFECTS = {
@@ -31,7 +31,7 @@ const band = (a, lo, hi, k) => dsp.level(dsp.drive(dsp.low(dsp.low(dsp.high(dsp.
 const spoken = {};
 await pool(jobs, 3, async (j) => {
   const raw = `${RAW}${j.id}.mp3`; if (!await call(`text-to-speech/${VOICE[j.who]}?output_format=mp3_44100_128`, { text: `${j.act} ${j.text}`, model_id: 'eleven_v4' }, raw)) return; let a = trim(dsp.decode(raw));
-  a = j.who === 'Keeper' ? hiss(band(a, 330, 3100, 2.6), 0.018) : j.who === 'Mara' ? dsp.level(dsp.high(a, 90), 0.85) : band(a, 260, 4300, 1.7); dsp.encode(dsp.fade(a, 0.004, 0.05), `${OUT}${j.id}.ogg`, 3); if (j.who.length > 1) spoken[j.id] = +(a[0].length / dsp.RATE).toFixed(2);
+  a = j.who === 'Ferry' ? hiss(band(a, 480, 2300, 3.4), 0.07) : j.who === 'Keeper' ? hiss(band(a, 330, 3100, 2.6), 0.018) : j.who === 'Mara' ? dsp.level(dsp.high(a, 90), 0.85) : band(a, 260, 4300, 1.7); dsp.encode(dsp.fade(a, 0.004, 0.05), `${OUT}${j.id}.ogg`, 3); if (j.who.length > 1) spoken[j.id] = +(a[0].length / dsp.RATE).toFixed(2);
 });
 await pool(Object.entries(EFFECTS), 3, async ([k, [text, seconds, influence, loop]]) => {
   const raw = `${RAW}fx_${k}.mp3`; if (!await call('sound-generation', { text, duration_seconds: seconds, prompt_influence: influence, ...(loop ? { loop: true } : {}) }, raw)) return; let a = dsp.decode(raw); if (!loop) a = dsp.fade(trim(a, 0.006), 0.002, 0.12); dsp.encode(dsp.level(a, 0.85), `${OUT}fx_${k}.ogg`, loop ? 4 : 5);
