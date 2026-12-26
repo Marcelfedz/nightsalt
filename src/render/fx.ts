@@ -1,0 +1,39 @@
+/** Short-lived things: dust and sparks, bullet holes, tracers, casings and the light of a shot. All pooled. */
+import * as THREE from 'three';
+import { glow } from './world.ts';
+const N = 420, HOLES = 90, LINES = 14, BRASS = 24;
+export class Fx {
+  group = new THREE.Group(); light = new THREE.PointLight(0xffb469, 0, 16, 1.8);
+  private p = Array.from({ length: N }, () => ({ x: 0, y: -9, z: 0, vx: 0, vy: 0, vz: 0, t: 1, life: 1, size: 1, grow: 0, g: 0 })); private head = 0; private pos = new Float32Array(N * 3); private col = new Float32Array(N * 4); private size = new Float32Array(N); private pts: THREE.Points; private mat: THREE.ShaderMaterial;
+  private holes: THREE.InstancedMesh; private hole = 0; private lines: { m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number; a: THREE.Vector3; d: THREE.Vector3; l: number }[] = []; private line = 0;
+  private brass: THREE.InstancedMesh; private shells = Array.from({ length: BRASS }, () => ({ p: new THREE.Vector3(0, -9, 0), v: new THREE.Vector3(), r: new THREE.Euler(), s: 0, t: 9, floor: 0 })); private shell = 0; private m = new THREE.Matrix4(); private q = new THREE.Quaternion();
+  constructor() {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('tint', new THREE.BufferAttribute(this.col, 4)); g.setAttribute('size', new THREE.BufferAttribute(this.size, 1));
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: glow() }, h: { value: 900 } }, vertexShader: 'attribute vec4 tint; attribute float size; uniform float h; varying vec4 c; void main(){ c = tint; vec4 p = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*p; gl_PointSize = size*h/max(.2,-p.z); }', fragmentShader: 'uniform sampler2D map; varying vec4 c; void main(){ float a = texture2D(map, gl_PointCoord).r; gl_FragColor = vec4(c.rgb, c.a*smoothstep(0.,.5,a)); }' });
+    this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false;
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!, r = x.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(8,8,9,1)'); r.addColorStop(0.22, 'rgba(14,13,13,.95)'); r.addColorStop(0.34, 'rgba(70,66,62,.55)'); r.addColorStop(1, 'rgba(60,56,54,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64);
+    this.holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.13), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), HOLES); this.holes.frustumCulled = false; this.m.makeTranslation(0, -50, 0); for (let i = 0; i < HOLES; i++) this.holes.setMatrixAt(i, this.m);
+    this.brass = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.021, 8), new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.9, roughness: 0.3 }), BRASS); this.brass.frustumCulled = false; for (let i = 0; i < BRASS; i++) this.brass.setMatrixAt(i, this.m);
+    for (let i = 0; i < LINES; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.004, 1, 5, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); m.visible = false; m.frustumCulled = false; this.lines.push({ m, t: 9, a: new THREE.Vector3(), d: new THREE.Vector3(), l: 1 }); this.group.add(m); }
+    this.group.add(this.pts, this.holes, this.brass, this.light);
+  }
+  puff(x: number, y: number, z: number, v: THREE.Vector3Like, o: { life: number; size: number; grow?: number; g?: number; c: [number, number, number, number] }) { const i = this.head; this.head = (i + 1) % N; Object.assign(this.p[i], { x, y, z, vx: v.x, vy: v.y, vz: v.z, t: 0, life: o.life, size: o.size, grow: o.grow ?? 0, g: o.g ?? 0 }); this.col.set(o.c, i * 4); this.alpha[i] = o.c[3]; }
+  private alpha = new Float32Array(N);
+  impact(at: THREE.Vector3Like, n: THREE.Vector3Like, kind: 'stone' | 'metal' | 'wood' | 'salt' | 'sand' | 'water', hole = true) {
+    const c = { stone: [0.62, 0.57, 0.55], metal: [0.5, 0.48, 0.47], wood: [0.5, 0.38, 0.28], salt: [0.95, 0.9, 0.92], sand: [0.55, 0.44, 0.36], water: [0.85, 0.82, 0.92] }[kind], R = () => Math.random() - 0.5, x = at.x + n.x * 0.03, y = at.y + n.y * 0.03, z = at.z + n.z * 0.03;
+    for (let i = 0; i < 7; i++) this.puff(x, y, z, { x: n.x * 1.1 + R() * 1.1, y: n.y * (kind === 'water' ? 3 : 1.1) + R() * 1.1 + 0.3, z: n.z * 1.1 + R() * 1.1 }, { life: 0.5 + Math.random() * 0.5, size: 0.12, grow: 0.5, g: kind === 'water' ? 9 : 0.4, c: [c[0], c[1], c[2], 0.42] });
+    for (let i = 0; i < (kind === 'metal' ? 10 : 4); i++) this.puff(x, y, z, { x: n.x * 3 + R() * 5, y: n.y * 3 + R() * 4 + 1, z: n.z * 3 + R() * 5 }, { life: 0.22 + Math.random() * 0.2, size: 0.03, g: 9, c: kind === 'metal' ? [1, 0.75, 0.35, 1] : [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8, 1] });
+    if (!hole) return; this.q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(n.x, n.y, n.z)); this.m.compose(new THREE.Vector3(at.x + n.x * 0.004, at.y + n.y * 0.004, at.z + n.z * 0.004), this.q, new THREE.Vector3(1, 1, 1).multiplyScalar(0.8 + Math.random() * 0.5)); this.holes.setMatrixAt(this.hole, this.m); this.hole = (this.hole + 1) % HOLES; this.holes.instanceMatrix.needsUpdate = true;
+  }
+  tracer(from: THREE.Vector3Like, to: THREE.Vector3Like, colour = 0xffd9a0) { const l = this.lines[this.line]; this.line = (this.line + 1) % LINES; l.a.copy(from as THREE.Vector3); l.d.set(to.x - from.x, to.y - from.y, to.z - from.z); l.l = l.d.length(); l.d.divideScalar(l.l || 1); l.t = 0; l.m.material.color.setHex(colour); }
+  flash(at: THREE.Vector3Like, power = 14) { this.light.position.copy(at as THREE.Vector3); this.light.intensity = power; }
+  casing(at: THREE.Vector3, side: THREE.Vector3, floor: number) { const s = this.shells[this.shell]; this.shell = (this.shell + 1) % BRASS; s.p.copy(at); s.v.copy(side).multiplyScalar(1.7 + Math.random() * 0.6); s.v.y = 2.1 + Math.random() * 0.6; s.r.set(Math.random() * 6, Math.random() * 6, 1); s.s = 18 + Math.random() * 12; s.t = 0; s.floor = floor + 0.008; }
+  /** Calls back when a casing first touches the floor. */
+  update(dt: number, height: number, clink?: (at: THREE.Vector3) => void) {
+    this.mat.uniforms.h.value = height; this.light.intensity *= Math.exp(-dt * 26); if (this.light.intensity < 0.05) this.light.intensity = 0;
+    this.p.forEach((p, i) => { if (p.t >= p.life) { this.size[i] = 0; return; } p.t += dt; const d = Math.exp(-dt * 2.4); p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const k = p.t / p.life; this.pos.set([p.x, p.y, p.z], i * 3); this.size[i] = p.size + p.grow * k; this.col[i * 4 + 3] = this.alpha[i] * (1 - k) ** 1.4; });
+    const a = this.pts.geometry.attributes; a.position.needsUpdate = a.tint.needsUpdate = a.size.needsUpdate = true;
+    for (const l of this.lines) { l.t += dt; const head = Math.min(l.l, l.t * 260 + 2), tail = Math.max(0, head - 7); l.m.visible = tail < l.l - 0.05 && l.t < 0.6; if (!l.m.visible) continue; l.m.position.copy(l.a).addScaledVector(l.d, (head + tail) / 2); l.m.lookAt(l.m.position.x + l.d.x, l.m.position.y + l.d.y, l.m.position.z + l.d.z); l.m.scale.z = Math.max(0.01, head - tail); if (head >= l.l) l.t += dt * 2; }
+    this.shells.forEach((s, i) => { if (s.t > 6) return; s.t += dt; s.v.y -= 9.8 * dt; s.p.addScaledVector(s.v, dt); s.r.x += s.s * dt; if (s.p.y < s.floor) { s.p.y = s.floor; if (s.v.y < -1.2) clink?.(s.p); s.v.set(s.v.x * 0.4, -s.v.y * 0.3, s.v.z * 0.4); s.s *= 0.4; if (Math.abs(s.v.y) < 0.3) { s.v.set(0, 0, 0); s.s = 0; s.r.x = Math.PI / 2; } } this.m.compose(s.p, this.q.setFromEuler(s.r), new THREE.Vector3(1, 1, 1)); this.brass.setMatrixAt(i, this.m); }); this.brass.instanceMatrix.needsUpdate = true;
+  }
+}
