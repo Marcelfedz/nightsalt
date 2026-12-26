@@ -6,7 +6,7 @@ import { patch, weave } from './patch.ts';
 import type { Game } from '../sim/game.ts';
 import type { Guard } from '../sim/guard.ts';
 import { glow, type Load } from './world.ts';
-interface Body { root: THREE.Group; mixer: THREE.AnimationMixer; acts: Map<string, THREE.AnimationAction>; now: string; hand: THREE.Object3D; gun: THREE.Object3D; muzzle: THREE.Object3D; aim: number; spine: THREE.Object3D; kick: number; hurt: number; lamp: THREE.Sprite; under: THREE.Mesh }
+interface Body { root: THREE.Group; skin: THREE.Object3D; mixer: THREE.AnimationMixer; acts: Map<string, THREE.AnimationAction>; now: string; hand: THREE.Object3D; gun: THREE.Object3D; muzzle: THREE.Object3D; aim: number; spine: THREE.Object3D; kick: number; hurt: number; lamp: THREE.Sprite; under: THREE.Mesh }
 const LOOP_ONCE = new Set(['death', 'hit', 'reload']), SCALE = 0.92;
 /** Plain float attributes, so pieces stored in different compact formats can be joined. */
 const plain = (g: THREE.BufferGeometry) => { const out = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) { const a = g.attributes[n], k = a.itemSize, d = n === 'skinIndex' ? new Uint16Array(a.count * k) : new Float32Array(a.count * k); for (let i = 0; i < a.count; i++) for (let j = 0; j < k; j++) d[i * k + j] = a.getComponent(i, j); out.setAttribute(n, new THREE.BufferAttribute(d, k)); } out.setIndex(Array.from(g.index!.array)); return out; };
@@ -18,8 +18,8 @@ export class Soldiers {
     this.smg = new THREE.Group(); const g = w.scene; g.scale.setScalar(0.62); g.position.set(0.03, 0.015, 0); this.smg.add(g); g.traverse((o) => { o.castShadow = true; }); const tip = new THREE.Object3D(); tip.name = 'tip'; tip.position.set(0.38, 0.1, 0); this.smg.add(tip);
   }
   private body(g: Guard) {
-    let b = this.bodies.get(g.id); if (b) return b; const root = new THREE.Group(), m = clone(this.model); m.scale.multiplyScalar(SCALE); m.rotation.y = Math.PI; root.add(m); const mixer = new THREE.AnimationMixer(m), acts = new Map(this.clips.map((c) => { const a = mixer.clipAction(c); if (LOOP_ONCE.has(c.name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } return [c.name, a]; }));
-    const gun = this.smg.clone(); root.add(gun); acts.get('idle')!.play(); mixer.update(Math.random() * 2); b = { root, mixer, acts, now: 'idle', hand: m.getObjectByName('mixamorigRightHand')!, spine: m.getObjectByName('mixamorigSpine1')!, gun, muzzle: gun.getObjectByName('tip')!, aim: 0, kick: 0, hurt: -1, lamp: new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot, color: 0xffb347, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })), under: new THREE.Mesh(this.blob, this.dark) }; b.lamp.scale.setScalar(0.2); root.add(b.lamp, b.under); this.bodies.set(g.id, b); this.group.add(root); return b;
+    let b = this.bodies.get(g.id); if (b) return b; const root = new THREE.Group(), m = clone(this.model); m.scale.multiplyScalar(SCALE); let skin!: THREE.Object3D; m.traverse((o) => { if (o instanceof THREE.SkinnedMesh) skin = o; }); m.rotation.y = Math.PI; root.add(m); const mixer = new THREE.AnimationMixer(m), acts = new Map(this.clips.map((c) => { const a = mixer.clipAction(c); if (LOOP_ONCE.has(c.name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } return [c.name, a]; }));
+    const gun = this.smg.clone(); root.add(gun); acts.get('idle')!.play(); mixer.update(Math.random() * 2); b = { root, skin, mixer, acts, now: 'idle', hand: m.getObjectByName('mixamorigRightHand')!, spine: m.getObjectByName('mixamorigSpine1')!, gun, muzzle: gun.getObjectByName('tip')!, aim: 0, kick: 0, hurt: -1, lamp: new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot, color: 0xffb347, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })), under: new THREE.Mesh(this.blob, this.dark) }; b.lamp.scale.setScalar(0.2); root.add(b.lamp, b.under); this.bodies.set(g.id, b); this.group.add(root); return b;
   }
   reset() { for (const b of this.bodies.values()) { b.mixer.stopAllAction(); b.root.removeFromParent(); } this.bodies.clear(); }
   shot(id: string) { const b = this.bodies.get(id); if (b) b.kick = 1; }
@@ -27,7 +27,7 @@ export class Soldiers {
   private play(b: Body, name: string, fade: number, speed = 1) { const a = b.acts.get(name)!; a.timeScale = speed; if (b.now === name) return; const old = b.acts.get(b.now)!; a.reset(); a.timeScale = speed; a.play(); old.crossFadeTo(a, fade, false); b.now = name; }
   update(game: Game, dt: number, eye: THREE.Vector3) {
     for (const g of game.squad.guards) {
-      const b = this.body(g), d = Math.hypot(g.x - eye.x, g.z - eye.z); b.root.position.set(g.x, g.y, g.z); b.root.rotation.y = g.yaw; b.root.visible = d < 95; b.gun.visible = !game.looted.has(g.id); if (!b.root.visible) continue;
+      const b = this.body(g), d = Math.hypot(g.x - eye.x, g.z - eye.z); b.root.position.set(g.x, g.y, g.z); b.root.rotation.y = g.yaw; b.root.visible = d < 95; b.skin.castShadow = d < 36; b.gun.visible = !game.looted.has(g.id); if (!b.root.visible) continue;
       const since = game.time - g.died, v = g.speed; if (g.mood === 'dead' && since > 3) continue;
       const hurt = game.time - g.hurt < 0.28 && g.mood !== 'dead';
       if (g.mood === 'dead') this.play(b, 'death', 0.12, 1.5); else if (hurt) { if (b.hurt !== g.hurt && b.now === 'hit') b.acts.get('hit')!.reset(); b.hurt = g.hurt; this.play(b, 'hit', 0.06, 1.2); }
