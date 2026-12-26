@@ -1,9 +1,9 @@
 /** Sound: recordings for shots and steps, everything else made on the spot with noise and tones. */
 import type { Event } from './sim/game.ts';
-import { atGate, ending, slug, spotted, stages } from './sim/mission.ts';
+import { atGate, ending, silence, slug, spotted, stages } from './sim/mission.ts';
 import { settings } from './ui.ts';
-const BARKS = ['spotted1', 'spotted2', 'heard1', 'heard2', 'lost1', 'reload1', 'push1', 'down1'], FX = ['sea', 'pumps', 'horn', 'gate', 'breaker', 'crank', 'fall', 'hurt1', 'hurt2', 'hurt3', 'breath'];
-const SPEECH = [...[...stages.flatMap((s) => s.say), ...ending, ...spotted, ...atGate].map((l) => slug(l[1])), ...['a', 'b', 'c'].flatMap((v) => BARKS.map((b) => `${v}_${b}`)), ...FX.map((f) => `fx_${f}`)];
+const BARKS = ['spotted1', 'spotted2', 'heard1', 'heard2', 'lost1', 'reload1', 'push1', 'down1'], FX = ['sea', 'pumps', 'horn', 'gate', 'breaker', 'crank', 'fall', 'hurt1', 'hurt2', 'hurt3', 'breath', 'gundrop', 'lastbreath', 'ringing'];
+const SPEECH = [...[...stages.flatMap((s) => s.say), ...ending, ...spotted, ...atGate, ...silence].map((l) => slug(l[1])), ...['a', 'b', 'c'].flatMap((v) => BARKS.map((b) => `${v}_${b}`)), ...FX.map((f) => `fx_${f}`)];
 const VOICE = { kestrel: 'pistol', vesper: 'smg', warden: 'rifle', longshore: 'bolt' };
 type At = { x: number; y: number; z: number };
 export class Sound {
@@ -29,8 +29,19 @@ export class Sound {
   private endless(name: string, to: AudioNode) { const b = this.clips.get(name); if (!b) return null; const c = this.c!, s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g).connect(to); s.start(); return g; }
   /** Somebody speaks on the radio or close by; the sea and the wind step back meanwhile. */
   private speak(id: string, gain: number) { this.quiet(); const b = this.clips.get(id), c = this.c!; if (!b) return; this.played[id] = 1; const s = this.talk = c.createBufferSource(), g = c.createGain(), t = c.currentTime; s.buffer = b; g.gain.value = gain; s.connect(g).connect(this.out); s.start(t + 0.12); this.bed.gain.cancelScheduledValues(t); this.bed.gain.setTargetAtTime(0.45, t, 0.15); this.bed.gain.setTargetAtTime(1, t + b.duration, 0.5); }
+  private dying: number[] = [];
+  /** The world goes far away: a ringing, the body, the gun, a heart that slows down, and Keeper calling. */
+  private die() {
+    const c = this.c!, t = c.currentTime, at = (s: number, f: () => void) => { this.dying.push(window.setTimeout(f, s * 1000)); }, near = (n: string, g: number) => { const b = this.clips.get(n); if (!b) return; this.played[n] = 1; const q = c.createBufferSource(), v = c.createGain(); q.buffer = b; v.gain.value = g; q.connect(v).connect(this.out); q.start(); };
+    this.quiet(); this.dead = true; this.hush.frequency.cancelScheduledValues(t); this.hush.frequency.setValueAtTime(5000, t); this.hush.frequency.exponentialRampToValueAtTime(260, t + 1.3); this.tone(120, 0.5, 0.6, null, 0, 'sine', 34);
+    near('fx_ringing', 0.3); at(0.75, () => near('fx_gundrop', 0.5)); at(1.35, () => near('fx_fall', 0.8)); at(3.3, () => near('fx_lastbreath', 0.55));
+    for (const [s, g] of [[1.9, 0.9], [2.75, 0.75], [3.75, 0.55], [4.7, 0.35]]) at(s, () => { for (const [d, k] of [[0, 1], [0.18, 0.7]]) { const o = c.createOscillator(), v = c.createGain(), w = c.currentTime + d; o.frequency.setValueAtTime(62, w); o.frequency.exponentialRampToValueAtTime(36, w + 0.14); v.gain.setValueAtTime(g * k, w); v.gain.exponentialRampToValueAtTime(0.001, w + 0.17); o.connect(v).connect(this.out); o.start(w); o.stop(w + 0.2); } });
+  }
+  private dead = false;
+  /** Keeper on the radio while she lies there. */
+  call(id: string) { if (this.c) this.speak(id, 0.6); }
   /** Cuts whoever is talking: used when she falls and the scene starts again. */
-  quiet() { try { this.talk?.stop(); } catch { /* it had ended */ } this.talk = null; }
+  quiet() { this.dead = false; for (const d of this.dying) clearTimeout(d); this.dying = []; try { this.talk?.stop(); } catch { /* it had ended */ } this.talk = null; }
   /** Guards shout to each other, one at a time, each always with the same voice. */
   private bark(id: string, kind: string, at: At | null, urgent = false) { const c = this.c!; if (!at || (c.currentTime < this.shout && !urgent)) return; this.shout = c.currentTime + 2.6; const v = 'abc'[[...id].reduce((n, k) => n + k.charCodeAt(0), 0) % 3]; this.clip(`${v}_${kind}`, 0.95, at, 0.45, 1, 9); }
   /** One of the takes of a gun, never the same twice running. */
@@ -56,7 +67,7 @@ export class Sound {
       case 'guardShot': { const at = { x: e.from[0], y: e.from[1], z: e.from[2] }, d = Math.hypot(at.x - me.x, at.z - me.z); if (d > 24) this.clip('smg_far', 0.8, at, 0.5, 1, 14); else this.bang('smg', 0.8, at, 10); if (!e.hit) { const [ax, , az] = e.from, dx = e.to[0] - ax, dz = e.to[2] - az, k = Math.max(0, Math.min(1, ((me.x - ax) * dx + (me.z - az) * dz) / (dx * dx + dz * dz || 1))), near = { x: ax + dx * k, y: 1.5, z: az + dz * k }; if (Math.hypot(near.x - me.x, near.z - me.z) < 2 && k < 1) this.puff(3600, 3, 0.09, 0.4, near, 0, 'bandpass', 1500); } break; }
       case 'guardHit': if (e.dead) { const at = where(e.id), m = mate(e.id); if (at) this.clip('fx_fall', 0.8, at, 0.2, 1, 6); if (m) setTimeout(() => this.c && this.bark(m, 'down1', where(m)), 650); } this.puff(480, 1.2, 0.08, 0.5); this.tone(e.dead ? 620 : 980, e.dead ? 0.16 : 0.05, 0.1, null, 0, 'triangle', e.dead ? 410 : 900); if (e.head) this.tone(1900, 0.12, 0.09, null, 0, 'triangle'); break;
       case 'hurt': if (this.c.currentTime > this.ache) { this.ache = this.c.currentTime + 1.1; this.clip(`fx_hurt${1 + Math.floor(Math.random() * 3)}`, 0.5); } this.puff(260, 0.8, 0.16, 0.8, null, 0, 'lowpass'); this.tone(75, 0.18, 0.5, null, 0, 'sine', 40); break;
-      case 'fallen': this.quiet(); this.tone(110, 1.4, 0.4, null, 0, 'sine', 34); this.clip('fx_fall', 0.6); break;
+      case 'fallen': this.die(); break;
       case 'back': this.quiet(); break;
       case 'heard': this.bark(e.id, Math.random() < 0.5 ? 'heard1' : 'heard2', where(e.id)); break;
       case 'lost': this.bark(e.id, 'lost1', where(e.id)); break;
@@ -76,7 +87,7 @@ export class Sound {
     this.sea?.gain.setTargetAtTime(indoors ? 0.12 : 0.5, t, 0.4); this.pumps?.gain.setTargetAtTime(0.4 / (1 + (Math.hypot(me.x + 7, me.z - 0.4) / (indoors ? 6 : 2.2)) ** 2), t, 0.3); this.breath?.gain.setTargetAtTime(hp > 0 && hp < 45 ? 0.35 : 0, t, 0.4);
     if ((this.horn -= dt) <= 0) { this.horn = 42 + Math.random() * 25; this.clip('fx_horn', 0.5, { x: -118, y: 40, z: -205 }, 0.3, 1, 130); }
     this.wet.gain.setTargetAtTime(indoors ? 0.85 : 0.07, t, 0.15);
-    this.tension.gain.setTargetAtTime(fight ? 0.85 : 0, t, fight ? 0.6 : 2.5); this.hush.frequency.setTargetAtTime(hp < 40 ? 900 + hp * 45 : 20000, t, 0.12);
+    this.tension.gain.setTargetAtTime(fight ? 0.85 : 0, t, fight ? 0.6 : 2.5); if (!this.dead) this.hush.frequency.setTargetAtTime(hp < 40 ? 900 + hp * 45 : 20000, t, 0.12);
     if (fight && (this.beat -= dt) <= 0) { this.beat = 0.52; this.tone(64, 0.22, 0.32, null, 0, 'sine', 38); } if (hp > 0 && hp < 45 && (this.heart -= dt) <= 0) { this.heart = 0.75; this.tone(58, 0.11, 0.5, null, 0, 'sine', 40); this.tone(52, 0.12, 0.35, null, 0.17, 'sine', 38); }
   }
 }

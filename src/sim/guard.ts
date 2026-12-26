@@ -52,7 +52,7 @@ export class Squad {
   private look(g: Guard, p: Player, time: number, say: (e: GuardEvent) => void) {
     const d = Math.hypot(p.x - g.x, p.z - g.z), low = p.h < TALL - 0.3, turn = Math.abs(wrap(Math.atan2(-(p.x - g.x), -(p.z - g.z)) - g.yaw)), range = g.mood === 'fight' ? 60 : low ? 17 : 30, cone = g.mood === 'fight' ? 1.7 : 1.15;
     const head = g.y + height(g) - 0.12; g.sees = p.hp > 0 && d < range && !(g.mood === 'patrol' && p.z > LANDING && d > 12) && (turn < cone || d < 1.6) && (sees(g.x, head, g.z, p.x, eye(p), p.z) || sees(g.x, head, g.z, p.x, p.y + 0.7, p.z));
-    if (g.mood === 'fight') { if (g.sees) { if (time - g.seen > 1.5) g.react = Math.max(g.react, time + 0.35); g.seen = time; g.last = { x: p.x, z: p.z }; for (const o of this.guards) if (o !== g && o.mood === 'fight' && !o.sees && dist(o, g) < 18) o.last = { ...g.last }; } else if (time - g.seen > 13) { g.mood = 'look'; g.until = time + 12; g.path = []; g.cover = null; g.notice = 0.5; say({ t: 'lost', id: g.id }); } return; }
+    if (g.mood === 'fight') { if (g.sees) { if (time - g.seen > 1.5) g.react = Math.max(g.react, time + 0.35); g.seen = time; g.last = { x: p.x, z: p.z }; for (const o of this.guards) if (o !== g && o.mood === 'fight' && !o.sees && dist(o, g) < 18) o.last = { ...g.last }; } else if (p.hp > 0 && time - g.seen > 13) { g.mood = 'look'; g.until = time + 12; g.path = []; g.cover = null; g.notice = 0.5; say({ t: 'lost', id: g.id }); } return; }
     if (g.sees) { const speed = Math.hypot(p.vx, p.vz); g.notice += 0.1 * (d < 5 ? 6 : 2.6 * (1 - d / range) + 0.45) * (low ? 0.6 : 1) * (speed > 5 ? 1.5 : speed < 0.5 ? 0.75 : 1) * (g.mood === 'look' ? 1.5 : 1) * (turn > 0.7 ? 0.55 : 1); if (g.notice > 0.35 && g.mood === 'patrol') { g.last = { x: p.x, z: p.z }; g.wait = Math.max(g.wait, 0.4); } if (g.notice >= 1) { g.seen = time; g.last = { x: p.x, z: p.z }; this.fight(g, time, say); } }
     else g.notice = Math.max(g.mood === 'look' ? 0.3 : 0, g.notice - 0.035);
   }
@@ -64,6 +64,9 @@ export class Squad {
     if (g.spec.route.length < 2) { g.wait = 1; return; } g.leg = (g.leg + 1) % g.spec.route.length; g.path = path(g.x, g.z, ...g.spec.route[g.leg]); g.wait = 1.2 + rnd() * 1.8;
   }
   private battle(g: Guard, p: Player, time: number, rnd: () => number, say: (e: GuardEvent) => void, hitPlayer: (damage: number, from: Point) => void) {
+    if (p.hp <= 0) { // it is over: the nearest one walks up to look, the others lower their guns
+      g.burst = 0; g.crouch = false; g.run = false; g.aiming = false; const d = dist(g, p), first = this.guards.every((o) => o === g || o.mood !== 'fight' || dist(o, p) >= d); if (first && d > 2.9) { if (!g.path.length) g.path = path(g.x, g.z, p.x, p.z); } else g.path = []; if (!g.path.length) this.face(g, p.x, p.z, 4); return;
+    }
     const reach = dist(g, g.last), blind = time - g.seen; g.aiming = !g.run && g.reload <= 0; if (g.mag <= 0 && g.reload <= 0) { g.reload = SMG.reload; g.burst = 0; say({ t: 'guardReload', id: g.id }); if (g.plan === 'peek') this.hide(g, time, 1.6); }
     if (g.plan === 'cover') {
       if (!g.cover) { g.cover = this.choose(g); g.path = g.cover ? path(g.x, g.z, g.cover.x, g.cover.z) : []; g.run = true; g.crouch = false; if (!g.cover) { this.peek(g, time, rnd); g.run = false; } }

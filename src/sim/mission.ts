@@ -12,5 +12,7 @@ export const stages: Stage[] = [
 ];
 export const ending: Line[] = [['Keeper', 'That road climbs to the radio mast. There are more lights on the way.', 4.4], ['Mara', 'You want them all out?', 2.2], ['Keeper', 'All of them, Mara.', 2.6]];
 export const spotted: Line[] = [['Keeper', 'They\u2019ve seen you. Get behind the salt.', 2.8]], atGate: Line[] = [['Keeper', 'The gate has a hand crank. It is loud, so make sure you\u2019re alone.', 4]];
+/** Keeper, when she stops answering. */
+export const silence: Line[] = [['Keeper', 'Mara? Mara, answer me.', 2.4], ['Keeper', 'Talk to me, Mara. Please.', 2.4], ['Keeper', 'No. Not here. Not yet.', 2.6]];
 /** Places to wake up on the way through the yard, saved when nobody is fighting. */
 export const YARD = [{ z: -27, from: { x: 1, z: -24, yaw: 0 } }, { z: -48, from: { x: -3.4, z: -44, yaw: 0 } }];
