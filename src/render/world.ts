@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { detail, NOISE, patch, swap } from './patch.ts';
 import { boxes, lamps, mounds, pans, type Box, type Skin } from '../sim/map.ts';
 
 export const SUN = new THREE.Vector3(-0.66, 0.3, -0.72).normalize();
@@ -11,7 +12,7 @@ export type Load = (name: string) => Promise<GLTF>;
 let aniso = 4;
 function surface(id: string, more: THREE.MeshStandardMaterialParameters = {}, repeat = 1) {
   const t = (s: string, colour = false) => { const m = tex.load(`assets/tex/${id}_${s}.webp`); m.wrapS = m.wrapT = THREE.RepeatWrapping; m.repeat.setScalar(repeat); m.anisotropy = aniso; if (colour) m.colorSpace = THREE.SRGBColorSpace; return m; };
-  const arm = t('r'); return new THREE.MeshStandardMaterial({ map: t('c', true), normalMap: t('n'), roughnessMap: arm, metalnessMap: arm, metalness: 1, vertexColors: true, ...more });
+  const arm = t('r'), m = new THREE.MeshStandardMaterial({ map: t('c', true), normalMap: t('n'), roughnessMap: arm, metalnessMap: arm, metalness: 1, vertexColors: true, ...more }); return patch(m, detail());
 }
 /** A box in the world with its texture laid out in metres, so neighbours line up. */
 function boxGeo(b: Pick<Box, 'x' | 'y' | 'z' | 'w' | 'h' | 'd'>, scale: number, tint = 0xffffff) {
@@ -39,12 +40,11 @@ function noiseTexture() { // tiling waves as a normal map, for the sea and the r
   const d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const dx = h[y * n + (x + 1) % n] - h[y * n + x], dy = h[((y + 1) % n) * n + x] - h[y * n + x]; d.set([128 - dx * 300, 128 - dy * 300, 235, 255], (y * n + x) * 4); }
   const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t;
 }
-const NOISE = `float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);} float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);} float fbm(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.27+vn(p*4.3+3.)*.15+vn(p*9.1)*.08;}`;
 
 export class World {
   scene = new THREE.Scene(); sun = new THREE.DirectionalLight(0xffb98f, 2.1); env!: THREE.Texture;
   private lights: THREE.PointLight[] = []; private time = { value: 0 }; private sea!: THREE.MeshStandardMaterial; private beams: THREE.Object3D[] = []; private harbour = new THREE.Group(); private doors = new Map<string, THREE.Object3D>(); private glows: { s: THREE.Sprite; i: number }[] = []; private panelLamp!: THREE.MeshBasicMaterial;
-  lightOn = true; private fade = 1;
+  lightOn = true; private fade = 1; private salt2!: { n: THREE.Texture; c: THREE.Texture };
 
   async build(renderer: THREE.WebGLRenderer, load: Load) {
     aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); const s = this.scene;
@@ -66,13 +66,15 @@ export class World {
     const waves = noiseTexture();
     // pans: still water that mirrors the sky, with crusts of salt growing in from the edges
     const pan = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, metalness: 0, normalMap: waves, normalScale: new THREE.Vector2(0.05, 0.05), envMapIntensity: 1.7 });
-    pan.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float edge; varying float vEdge; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = edge; vW = position.xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vEdge; varying vec2 vW; ${NOISE}\nfloat crust;`)
-        .replace('#include <map_fragment>', `float n = fbm(vW*.55), f = fbm(vW*3.1); crust = smoothstep(.56,.66, n*.75 + f*.22 + (1.-smoothstep(0.,2.2,vEdge))*.3); diffuseColor.rgb = mix(vec3(.05,.045,.055), vec3(.74,.69,.7)*(.72+.4*f), crust);`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .82, crust);')
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(vNormal + (viewMatrix*vec4((f-.5)*1.1,0.,(fbm(vW.yx*3.3)-.5)*1.1,0.)).xyz), crust));');
-    };
+    const crusty = this.salt2 = { n: tex.load('assets/tex/snow_02_n.webp'), c: tex.load('assets/tex/snow_02_c.webp', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }) }; for (const t of Object.values(crusty)) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; }
+    patch(pan, { key: 'pan', run: (sh) => {
+      sh.uniforms.saltN = { value: crusty.n }; sh.uniforms.saltC = { value: crusty.c };
+      sh.vertexShader = swap(swap(sh.vertexShader, 'common', 'attribute float edge; varying float vEdge; varying vec2 vW;'), 'begin_vertex', 'vEdge = edge; vW = position.xz;');
+      sh.fragmentShader = swap(swap(swap(swap(sh.fragmentShader, 'common', `varying float vEdge; varying vec2 vW; uniform sampler2D saltN, saltC; ${NOISE}\nfloat crust;`),
+        'map_fragment', `float n = fbm(vW*.55), f = fbm(vW*3.1); vec3 grain = texture2D(saltC, vW*.45).rgb; crust = smoothstep(.56,.66, n*.75 + f*.22 + (grain.g-.7)*.12 + (1.-smoothstep(0.,2.2,vEdge))*.3); diffuseColor.rgb = mix(vec3(.05,.045,.055), grain*vec3(.86,.8,.82)*(.7+.4*f), crust);`, 'instead'),
+        'roughnessmap_fragment', 'float roughnessFactor = mix(roughness, .86, crust);', 'instead'),
+        'normal_fragment_maps', 'vec2 sg = (texture2D(saltN, vW*.45).xy*2.-1.) + (texture2D(saltN, vW*1.9).xy*2.-1.)*.6; normal = normalize(mix(normal, normalize(vNormal + (viewMatrix*vec4(sg.x,0.,-sg.y,0.)).xyz*.75), crust));');
+    } });
     this.mesh(pans.map((p) => { const g = new THREE.PlaneGeometry(p.w, p.d, 24, 14).rotateX(-Math.PI / 2).translate(p.x, 0.03, p.z), a = g.attributes.position, e = new Float32Array(a.count), uv = g.attributes.uv; for (let i = 0; i < a.count; i++) { e[i] = Math.min(p.w / 2 - Math.abs(a.getX(i) - p.x), p.d / 2 - Math.abs(a.getZ(i) - p.z)); uv.setXY(i, a.getX(i) / 7, a.getZ(i) / 7); } g.setAttribute('edge', new THREE.BufferAttribute(e, 1)); return g; }), pan, false);
     this.sea = new THREE.MeshStandardMaterial({ color: 0x14202b, roughness: 0.16, metalness: 0, normalMap: waves, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 1.5 }); const g = new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2).translate(0, -0.12, 0), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * 110, uv.getY(i) * 110); this.mesh(g, this.sea, false);
     this.mesh(new THREE.PlaneGeometry(64, 5).rotateX(-Math.PI / 2 + 0.09).translate(0, -0.2, 63.7).toNonIndexed(), new THREE.MeshStandardMaterial({ color: 0x5d5048, roughness: 0.35 }), false);
@@ -80,7 +82,7 @@ export class World {
 
   /** Large damp and dusty patches, so a repeated texture does not look repeated. */
   private patchy(m: THREE.MeshStandardMaterial) {
-    m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vW; ${NOISE}\nfloat wet;`).replace('#include <map_fragment>', '#include <map_fragment>\nwet = smoothstep(.52,.68,fbm(vW*.16+3.)); diffuseColor.rgb *= mix(.75+.5*fbm(vW*.4), .42, wet);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .3, wet);'); }; return m;
+    return patch(m, { key: 'patchy', run: (sh) => { sh.vertexShader = swap(swap(sh.vertexShader, 'common', 'varying vec2 vW;'), 'begin_vertex', 'vW = position.xz;'); sh.fragmentShader = swap(swap(swap(sh.fragmentShader, 'common', `varying vec2 vW; ${NOISE}\nfloat wet;`), 'map_fragment', 'wet = smoothstep(.52,.68,fbm(vW*.16+3.)); diffuseColor.rgb *= mix(.75+.5*fbm(vW*.4), .42, wet);'), 'roughnessmap_fragment', 'float roughnessFactor = mix(roughness, .3, wet);', 'instead'); } });
   }
 
   private boxes() {
@@ -119,8 +121,8 @@ export class World {
     });
   }
   private salt() {
-    const m = new THREE.MeshStandardMaterial({ color: 0xcfc6c8, roughness: 0.9 }); m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; ${NOISE}`).replace('#include <map_fragment>', 'float gr = fbm(vW.xz*2.+vW.y*3.), fi = vn(vW.xz*26.+vec2(vW.y*31.,-vW.y*23.)); diffuseColor.rgb *= (.62+.5*gr)*(.86+.24*fi)*mix(.6,1.,smoothstep(0.,.5,vW.y));').replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix*vec4(vn(vW.xz*17.+vW.y*9.)-.5, 0., vn(vW.zx*19.+vW.y*11.)-.5, 0.)).xyz*.55);'); };
-    this.mesh(mounds.map(({ x, z, r, h }, k) => { const g = new THREE.CylinderGeometry(0.14, 1, 1, 36, 12, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = p.getY(i) + 0.5, a = Math.atan2(p.getZ(i), p.getX(i)), lump = 1 + 0.07 * Math.sin(a * 3 + k * 2) + 0.05 * Math.sin(a * 7 + v * 9 + k), rad = r * (1 - v ** 0.92 * 0.88) * lump; p.setXYZ(i, x + Math.cos(a) * rad, h * (v > 0.99 ? 0.985 : v), z + Math.sin(a) * rad); } const cap = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(r * 0.14, h * 0.05, r * 0.14).translate(x, h * 0.97, z); g.computeVertexNormals(); return mergeGeometries([g, cap])!; }), m);
+    const m = patch(new THREE.MeshStandardMaterial({ color: 0xd8cfd2, roughness: 0.92, map: this.salt2.c, normalMap: this.salt2.n, normalScale: new THREE.Vector2(1.3, 1.3) }), detail(4.7, 0.9), { key: 'heap', run: (sh) => { sh.vertexShader = swap(swap(sh.vertexShader, 'common', 'varying float vUp;'), 'begin_vertex', 'vUp = position.y;'); sh.fragmentShader = swap(swap(sh.fragmentShader, 'common', 'varying float vUp;'), 'map_fragment', 'diffuseColor.rgb *= mix(.58, 1., smoothstep(0., .5, vUp));'); } });
+    this.mesh(mounds.map(({ x, z, r, h }, k) => { const g = new THREE.CylinderGeometry(0.14, 1, 1, 36, 12, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = p.getY(i) + 0.5, a = Math.atan2(p.getZ(i), p.getX(i)), lump = 1 + 0.07 * Math.sin(a * 3 + k * 2) + 0.05 * Math.sin(a * 7 + v * 9 + k), rad = r * (1 - v ** 0.92 * 0.88) * lump; p.setXYZ(i, x + Math.cos(a) * rad, h * (v > 0.99 ? 0.985 : v), z + Math.sin(a) * rad); } const cap = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(r * 0.14, h * 0.05, r * 0.14).translate(x, h * 0.97, z); g.computeVertexNormals(); const all = mergeGeometries([g, cap])!, q = all.attributes.position, uv = all.attributes.uv; for (let i = 0; i < q.count; i++) uv.setXY(i, q.getX(i) / 1.7, -q.getZ(i) / 1.7); return all; }), m);
   }
 
   private beam(len: number, r: number, colour: number, a: number) {
