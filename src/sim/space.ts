@@ -111,5 +111,6 @@ export function path(ax: number, az: number, bx: number, bz: number): Point[] {
   if (s !== e && (stamp[e] !== run || shut[e] === undefined)) return [];
   const raw: Point[] = []; for (let k = e; k >= 0 && raw.length < 2000; k = from[k]) raw.push({ x: gx(k), z: gz(k) }); raw.reverse();
   const out: Point[] = []; let at = raw[0]; for (let i = 1; i < raw.length; i++) if (i === raw.length - 1 || !clear(at.x, at.z, raw[i + 1].x, raw[i + 1].z)) { out.push(raw[i]); at = raw[i]; }
+  if (out.length && !clear(ax, az, out[0].x, out[0].z)) out.unshift(raw[0]); // brushing against a barrel: first step to the middle of a free square
   return out;
 }

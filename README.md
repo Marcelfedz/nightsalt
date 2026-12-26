@@ -4,6 +4,10 @@ A short first-person shooter campaign for the browser. One night, one island, an
 
 ![Title screen over the salt pans, with the lighthouse behind](docs/title.jpg)
 
+![The village street, with the chapel at the end](docs/village.jpg)
+
+![The quay and its boathouse at dusk](docs/quay.jpg)
+
 ![Aiming the pistol across the salt pans](docs/fight.jpg)
 
 ![Inside the warehouse, lit by dusty lamps](docs/warehouse.jpg)

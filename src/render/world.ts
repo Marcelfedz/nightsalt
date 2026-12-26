@@ -4,7 +4,8 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { detail, NOISE, patch, Sky, softShadows, swap, wet } from './patch.ts';
-import { rowboat } from './boats.ts';
+import { rowboat, trawler } from './boats.ts';
+import { FLOAT, MOORED, town } from './town.ts';
 import { dice, grass, rocks, scatter, Sea, terrain } from './coast.ts';
 import { FLAT, inland, land, rough } from '../sim/land.ts';
 import { sees } from '../sim/space.ts';
@@ -13,6 +14,7 @@ import { boxes, lamps, mounds, pans, type Box, type Skin } from '../sim/map.ts';
 export const SUN = new THREE.Vector3(-0.66, 0.3, -0.72).normalize();
 /** How many lamps really light the scene at once. */
 export const LAMPS = 2;
+const CELL = 26;
 const HAZE = 0x8d8195, tex = new THREE.TextureLoader();
 export type Load = (name: string) => Promise<GLTF>;
 let aniso = 4;
@@ -55,7 +57,7 @@ export class World {
 
   async build(renderer: THREE.WebGLRenderer, load: Load) {
     aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); const s = this.scene;
-    const [, hdr, sky, ...props] = await Promise.all([this.sky.load(), new HDRLoader().loadAsync('assets/sky.hdr'), tex.loadAsync('assets/sky.webp'), ...['wooden_crate_02', 'wooden_military_crate', 'old_military_crate', 'barrel_03', 'concrete_road_barrier_02'].map(load)]) as [void, THREE.DataTexture, THREE.Texture, ...GLTF[]];
+    const [, hdr, sky, ...props] = await Promise.all([this.sky.load(), new HDRLoader().loadAsync('assets/sky.hdr'), tex.loadAsync('assets/sky.webp'), ...['wooden_crate_02', 'wooden_military_crate', 'old_military_crate', 'barrel_03', 'concrete_road_barrier_02', 'covered_car', 'painted_wooden_bench', 'utility_box_02'].map(load)]) as [void, THREE.DataTexture, THREE.Texture, ...GLTF[]];
     const pm = new THREE.PMREMGenerator(renderer); hdr.mapping = sky.mapping = THREE.EquirectangularReflectionMapping; this.env = pm.fromEquirectangular(hdr).texture; hdr.dispose(); pm.dispose();
     // the glow of the picture sits at 47 degrees; turn it to where our sun is
     const turn = Math.atan2(SUN.x, SUN.z) - Math.atan2(0.683, 0.73); sky.colorSpace = THREE.SRGBColorSpace; s.background = sky; s.environment = this.env; s.backgroundRotation.y = s.environmentRotation.y = turn; s.backgroundIntensity = 0.8; s.environmentIntensity = 0.62;
@@ -64,7 +66,7 @@ export class World {
     for (let i = 0; i < LAMPS; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.7); this.lights.push(l); s.add(l); }
     // the lamp that lights the player casts shadows too, so a guard in the doorway throws his across the floor
     const lamp = this.lights[0]; lamp.castShadow = true; lamp.shadow.mapSize.setScalar(512); lamp.shadow.camera.near = 0.15; lamp.shadow.bias = -0.004; lamp.shadow.normalBias = 0.03; lamp.shadow.radius = 3; lamp.shadow.needsUpdate = this.sun.shadow.needsUpdate = true; lamp.shadow.autoUpdate = this.sun.shadow.autoUpdate = false;
-    this.ground(); this.boxes(); this.props(props); this.landing(); await this.coast(load); this.salt(); this.towers(); this.far(); this.lamps();
+    this.ground(); this.boxes(); this.props(props); this.landing(); this.moored(); await this.coast(load); this.salt(); this.towers(); this.far(); this.lamps();
   }
   /** Once everything is in the scene: every lit material learns how much sky it sees. */
   shade() { const done = new Set<THREE.Material>(); this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; for (const x of Array.isArray(m) ? m : m ? [m] : []) if (x instanceof THREE.MeshStandardMaterial && !done.has(x)) { done.add(x); patch(x, this.sky.patch()); } }); }
@@ -72,8 +74,12 @@ export class World {
 
   private ground() {
     const flat = (x: number, z: number, w: number, d: number, y: number, scale: number) => { const g = new THREE.PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2).translate(x, y, z), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, p.getX(i) / scale, p.getZ(i) / scale); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3)); return g; };
-    this.mesh(flat(0, 54.5, 64, 13.6, 0, 4), patch(surface('damp_sand', { roughness: 0.95 }), wet(0.32, true)), false); this.mesh(flat(0, -35, 64, 84, 0, 5), this.patchy(surface('gravel_floor_02', { color: 0x8f8886, metalness: 0, roughness: 1, normalScale: new THREE.Vector2(0.6, 0.6) })), false); this.mesh(flat(0, 9.6, 64, 5.4, 0.002, 3), patch(surface('coast_sand_rocks_02', { color: 0xb0a8a8 }), wet(0.5)), false); this.mesh(flat(0, 47, 64, 1.4, 0.001, 3), patch(surface('coast_sand_rocks_02', { color: 0xb0a8a8 }), wet(0.5)), false);
+    const soil = this.patchy(surface('gravel_floor_02', { color: 0x8f8886, metalness: 0, roughness: 1, normalScale: new THREE.Vector2(0.6, 0.6) })), earth = patch(surface('coast_sand_rocks_02', { color: 0xb0a8a8 }), wet(0.5)), quay = patch(surface('concrete_floor_worn_001', { color: 0x98938f }), wet(0.5));
+    this.mesh(flat(8, 54.4, 104.6, 13.4, 0, 4), patch(surface('damp_sand', { roughness: 0.95 }), wet(0.32, true)), false); // beach
+    this.mesh([flat(0, -36, 64, 84, 0, 5), flat(45.2, 27.4, 29, 41.4, 0.001, 5)], soil, false); this.mesh([flat(0, 9.6, 64, 5.4, 0.002, 3), flat(0, 47, 64, 1.4, 0.001, 3)], earth, false); this.mesh([flat(-37.4, 29.6, 13.4, 36.2, 0.003, 3), flat(-37.9, -36, 12.4, 84, 0.003, 3)], quay, false); // yard and village, edges of the pans, quay
+    this.mesh(flat(41.8, 27.7, 6.4, 40.4, 0.008, 4), patch(surface('asphalt_02', { color: 0x9b979a }), wet(0.45)), false); this.mesh(flat(45.8, -35.4, 28, 85.6, -0.002, 5), surface('withered_grass', { color: 0x8a8468, metalness: 0 }), false); // street, and the field behind the yard
     this.mesh(flat(-2, 2, 24, 14, 0.012, 3), patch(surface('concrete_floor_worn_001', { color: 0xa9a5a2 }), wet(0.45)), false); this.mesh(flat(18.5, -38, 19, 28, 0.012, 3), patch(surface('concrete_floor_worn_001', { color: 0x9c9a9b }), wet(0.4)), false);
+    this.mesh([flat(-39.1, 33.5, 6.9, 9.7, 0.014, 2), flat(35.8, 30.4, 4.7, 7.9, 0.014, 2), flat(50.1, 41, 8.9, 9.1, 0.014, 2)], surface('plank_flooring_02', { color: 0x77706c, metalness: 0 }), false); // floors of the houses
     const waves = noiseTexture();
     // pans: still water that mirrors the sky, with crusts of salt growing in from the edges
     const pan = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, metalness: 0, normalMap: waves, normalScale: new THREE.Vector2(0.05, 0.05), envMapIntensity: 1.7 });
@@ -96,9 +102,9 @@ export class World {
   }
 
   private boxes() {
-    const mats: Partial<Record<Skin, [THREE.Material, number]>> = { concrete: [patch(surface('concrete_wall_004', { color: 0xb5b0b0 }), wet(0.45)), 3], plaster: [surface('plastered_wall_04', { color: 0xc0b4aa }), 3], iron: [surface('worn_corrugated_iron', { color: 0xb8bcc4 }), 2.4], planks: [surface('weathered_brown_planks', { color: 0xb9aba0 }), 2], rust: [surface('rusty_metal_02'), 2], stone: [patch(surface('rustic_stone_wall_02', { color: 0xc4bcba }), wet(0.42)), 2.4], container: [surface('worn_corrugated_iron', { metalness: 0.4 }), 2.2] };
+    const mats: Partial<Record<Skin, [THREE.Material, number]>> = { concrete: [patch(surface('concrete_wall_004', { color: 0xb5b0b0 }), wet(0.45)), 3], plaster: [surface('plastered_wall_04', { color: 0xc0b4aa }), 3], iron: [surface('worn_corrugated_iron', { color: 0xb8bcc4 }), 2.4], planks: [surface('weathered_brown_planks', { color: 0xb9aba0 }), 2], rust: [surface('rusty_metal_02'), 2], stone: [patch(surface('rustic_stone_wall_02', { color: 0xc4bcba }), wet(0.42)), 2.4], container: [surface('worn_corrugated_iron', { metalness: 0.4 }), 2.2], white: [surface('white_rough_plaster', { color: 0xc9c2bb, metalness: 0 }), 3.4], ochre: [surface('rough_plaster_broken', { color: 0xd2c2b2, metalness: 0 }), 3.4], tiles: [surface('clay_roof_tiles_02', { color: 0xa39088, metalness: 0 }), 1] };
     // one lot per surface and per 26 m square, so what is behind the player or a wall away is not drawn
-    const lots = new Map<string, [Skin, THREE.BufferGeometry[]]>(), put = (k: Skin, ...list: THREE.BufferGeometry[]) => { for (const g of list) { const p = g.attributes.position, key = `${k} ${Math.floor((p.getX(0) + 200) / 26)} ${Math.floor((p.getZ(0) + 200) / 26)}`, lot = lots.get(key); if (lot) lot[1].push(g); else lots.set(key, [k, [g]]); } };
+    const lots = new Map<string, [Skin, THREE.BufferGeometry[]]>(), put = (k: Skin, ...list: THREE.BufferGeometry[]) => { for (const g of list) { const p = g.attributes.position, key = `${k} ${Math.floor((p.getX(0) + 200) / CELL)} ${Math.floor((p.getZ(0) + 200) / CELL)}`, lot = lots.get(key); if (lot) lot[1].push(g); else lots.set(key, [k, [g]]); } };
     for (const b of boxes) {
       if (b.ghost) continue; const { x, y, z, w, h, d } = b, top = y + h;
       if (b.skin === 'container') {
@@ -117,6 +123,7 @@ export class World {
       } else if (b.skin === 'fence') { for (let px = x - w / 2; px <= x + w / 2 + 0.01; px += w / Math.round(w / 2.6)) put('rust', bar(px, 0, z, 0.08, h + 0.1, 0.08, 0x8a8f92)); put('rust', bar(x, h, z, w, 0.06, 0.06, 0x8a8f92), bar(x, 0.05, z, w, 0.06, 0.06, 0x8a8f92)); const g = new THREE.PlaneGeometry(w, h).translate(x, h / 2, z), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * w * 5, uv.getY(i) * h * 5); this.mesh(g, new THREE.MeshStandardMaterial({ map: fenceTexture(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.5 }), false); }
       else if (mats[b.skin]) put(b.skin, boxGeo(b, mats[b.skin]![1], b.tint));
     }
+    const glass = town({ put, bar }); this.mesh(glass.lit, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.15, 0.5) }), false); this.mesh(glass.dark, new THREE.MeshStandardMaterial({ color: 0x1a1f28, roughness: 0.08, metalness: 0.2, envMapIntensity: 1.6 }), false);
     // trims: roof edges and door frames keep the big plain walls from looking like cardboard
     put('concrete', bar(-2, 3.72, 9.35, 25.2, 0.2, 0.18), bar(-2, 3.72, -5.35, 25.2, 0.2, 0.18)); for (const [dx, dz] of [[-2, 9], [5.5, -5]]) put('planks', bar(dx - 1, 0, dz, 0.12, 2.36, 0.4), bar(dx + 1, 0, dz, 0.12, 2.36, 0.4), bar(dx, 2.3, dz, 2.12, 0.12, 0.4)); for (const [wx, wz] of [[-9, 9], [5, 9], [-9, -5]]) put('planks', bar(wx, 0.98, wz, 2, 0.08, 0.42), bar(wx, 2.3, wz, 2, 0.1, 0.36), bar(wx, 1.05, wz, 0.05, 1.25, 0.06));
     for (let z = -51; z <= -25; z += 4.33) put('rust', bar(9.25, 0, z, 0.2, 5.4, 0.2, 0x70757a), bar(27.75, 0, z, 0.2, 5.4, 0.2, 0x70757a), bar(18.5, 5.1, z, 18.6, 0.26, 0.16, 0x70757a)); put('concrete', bar(1, 3.4, -69.7, 5.6, 0.5, 0.9), bar(-1.75, 0, -69.7, 0.5, 4.5, 1), bar(3.75, 0, -69.7, 0.5, 4.5, 1));
@@ -125,8 +132,11 @@ export class World {
 
   /** Mara's boat, pulled up on the sand where the mission starts. */
   private landing() { const o = this.mesh(rowboat(), surface('weathered_brown_planks', { color: 0xffffff, metalness: 0, side: THREE.DoubleSide })); o.position.set(-0.4, 0.03, 59.3); o.rotation.set(0.05, 0.5, 0.13); }
+  /** Boats at the quay. They ride the swell. */
+  private afloat: { o: THREE.Object3D; y: number; turn: number; k: number }[] = [];
+  private moored() { const m = surface('weathered_brown_planks', { color: 0xffffff, metalness: 0, side: THREE.DoubleSide }); MOORED.forEach(([kind, x, z, turn, colour]) => { const o = this.mesh(kind === 'trawler' ? trawler(colour) : rowboat(colour), m), y = FLOAT - (kind === 'trawler' ? 0.62 : 0.14); o.position.set(x, y, z); o.rotation.y = turn; this.afloat.push({ o, y, turn, k: kind === 'trawler' ? 0.5 : 1 }); }); }
   private props(models: GLTF[]) {
-    (['crate', 'milcrate', 'oldcrate', 'barrel', 'barrier'] as Skin[]).forEach((skin, n) => {
+    (['crate', 'milcrate', 'oldcrate', 'barrel', 'barrier', 'car', 'bench', 'utility'] as Skin[]).forEach((skin, n) => {
       for (const zone of [0, 1, 2]) { const list = boxes.filter((b) => b.skin === skin && (b.z > 9.3 ? 0 : b.z > -6 ? 1 : 2) === zone); if (!list.length) continue; const root = models[n].scene; root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(root, true), size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3());
       root.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; const im = new THREE.InstancedMesh(o.geometry, o.material, list.length), m = new THREE.Matrix4(), q = new THREE.Matrix4();
         list.forEach((b, i) => { const flip = (size.x > size.z) !== (b.w > b.d) && Math.abs(b.w - b.d) > 0.1, w = flip ? b.d : b.w, d = flip ? b.w : b.d; m.makeTranslation(b.x, b.y, b.z).multiply(q.makeRotationY((flip ? Math.PI / 2 : 0) + (skin === 'barrel' ? i * 1.3 : skin === 'crate' ? Math.floor(i * 1.7) * Math.PI / 2 : i % 2 * Math.PI))).multiply(q.makeScale(w / size.x, b.h / size.y, d / size.z)).multiply(q.makeTranslation(-mid.x, -bb.min.y, -mid.z)).multiply(o.matrixWorld); im.setMatrixAt(i, m); });
@@ -172,7 +182,7 @@ export class World {
   setDoor(id: string, k: number) { const d = this.doors.get(id); if (!d) return; if (id === 'gate') d.position.y = k * 3.1; else { d.position.x = k * 1.75; } }
   /** Returns true when the shadow map has to be drawn again. */
   update(dt: number, eye: THREE.Vector3, tick: number) {
-    this.time.value += dt; const t = this.time.value; this.sea.update(t);
+    this.time.value += dt; const t = this.time.value; this.sea.update(t); for (const [i, b] of this.afloat.entries()) { b.o.position.y = b.y + Math.sin(t * 0.8 + i * 1.7) * 0.07 * b.k; b.o.rotation.set(Math.sin(t * 0.66 + i) * 0.018 * b.k, b.turn + Math.sin(t * 0.2 + i * 2) * 0.02, Math.sin(t * 0.92 + i * 2.1) * 0.045 * b.k); }
     this.fade += ((this.lightOn ? 1 : 0) - this.fade) * (1 - Math.exp(-dt * 3)); this.harbour.visible = this.fade > 0.01; this.harbour.children.forEach((c) => { const m = (c as THREE.Mesh).material as THREE.ShaderMaterial & THREE.SpriteMaterial; if (m.uniforms) m.uniforms.a.value = 0.34 * this.fade; else m.opacity = this.fade; }); this.panelLamp.color.setHex(this.lightOn ? 0xff3b1f : 0x58ff7a);
     this.beams[0].rotation.y = t * 0.9; this.beams[1].rotation.y = -t * 0.45; for (const g of this.glows) if (g.i < 0) g.s.material.opacity = Math.sin(t * 2.2) > 0.2 ? 1 : 0.08;
     // only the nearest lamps really light the scene

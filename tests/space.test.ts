@@ -29,3 +29,6 @@ test('guards can walk their routes and reach the player', () => {
   assert.ok(clear(0, -8, 0, -11)); setGone([]);
 });
 test('from the beach to the gate on foot', () => { setGone(['backdoor']); const r = path(START.x, START.z, 1, -68); assert.ok(r.length > 4); const len = r.reduce((s, q, i) => s + Math.hypot(q.x - (r[i - 1] ?? START).x, q.z - (r[i - 1] ?? START).z), 0); assert.ok(len > 110 && len < 220, `${len}`); setGone([]); });
+test('three ways from the beach to the pump house: the quay, the pans and the village', () => {
+  setGone([]); for (const [name, via] of [['quay', [[-37.6, 50], [-39, 34], [-36.4, 23.4], [-28, 24]]], ['pans', [[-3, 46], [0, 24]]], ['village', [[41.6, 50], [42, 30], [40, 22], [28, 21.4]]]] as [string, [number, number][]][]) { let [x, z] = [START.x, START.z], len = 0; for (const [a, b] of [...via, [-2, 6] as [number, number]]) { const r = path(x, z, a, b); assert.ok(r.length, `${name}: no way to ${a},${b}`); for (const q of r) { len += Math.hypot(q.x - x, q.z - z); x = q.x; z = q.z; } } assert.ok(Math.hypot(x + 2, z - 6) < 1 && len < 190, `${name} ${len.toFixed(0)} m`); }
+});
