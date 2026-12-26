@@ -10,7 +10,7 @@ type V3 = [number, number, number];
 export const SMG = { gap: 0.105, damage: 8, mag: 24, reload: 2.1, shooters: 2 };
 export type Mood = 'patrol' | 'look' | 'fight' | 'dead';
 export interface Guard extends Body { id: string; spec: GuardSpec; yaw: number; hp: number; mood: Mood; notice: number; seen: number; last: Point; sees: boolean; path: Point[]; leg: number; wait: number; crouch: boolean; run: boolean; aiming: boolean; speed: number; cover: { x: number; z: number; low: boolean } | null; plan: 'cover' | 'hide' | 'peek' | 'push'; until: number; burst: number; next: number; mag: number; reload: number; react: number; hurt: number; died: number; fell: number; stuck: number; first: boolean; peekAt: Point | null; think: number }
-export type GuardEvent = { t: 'guardShot'; id: string; from: V3; to: V3; normal: V3; hit: boolean } | { t: 'spotted'; id: string } | { t: 'heard'; id: string } | { t: 'lost'; id: string } | { t: 'guardStep'; id: string; x: number; y: number; z: number };
+export type GuardEvent = { t: 'guardShot'; id: string; from: V3; to: V3; normal: V3; hit: boolean } | { t: 'spotted'; id: string } | { t: 'heard'; id: string } | { t: 'lost' | 'guardReload' | 'guardPush'; id: string } | { t: 'guardStep'; id: string; x: number; y: number; z: number };
 export const newGuard = (spec: GuardSpec, k: number): Guard => { const [x, z] = spec.route[0], n = spec.route[1] ?? [0, 60]; return { id: spec.id, spec, x, y: floorAt(x, 0.95, z, 0.3), z, vy: 0, ground: false, yaw: Math.atan2(-(n[0] - x), -(n[1] - z)), hp: spec.hp ?? 100, mood: 'patrol', notice: 0, seen: -99, last: { x, z }, sees: false, path: [], leg: 0, wait: k * 0.4, crouch: false, run: false, aiming: false, speed: 0, cover: null, plan: 'cover', until: 0, burst: 0, next: 0, mag: SMG.mag, reload: 0, react: 0, hurt: -9, died: -1, fell: 0, stuck: 0, first: true, peekAt: null, think: k * 0.03 }; };
 export const height = (g: Guard) => g.crouch ? 1.15 : 1.8;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -64,13 +64,13 @@ export class Squad {
     if (g.spec.route.length < 2) { g.wait = 1; return; } g.leg = (g.leg + 1) % g.spec.route.length; g.path = path(g.x, g.z, ...g.spec.route[g.leg]); g.wait = 1.2 + rnd() * 1.8;
   }
   private battle(g: Guard, p: Player, time: number, rnd: () => number, say: (e: GuardEvent) => void, hitPlayer: (damage: number, from: Point) => void) {
-    const reach = dist(g, g.last), blind = time - g.seen; g.aiming = !g.run && g.reload <= 0; if (g.mag <= 0 && g.reload <= 0) { g.reload = SMG.reload; g.burst = 0; if (g.plan === 'peek') this.hide(g, time, 1.6); }
+    const reach = dist(g, g.last), blind = time - g.seen; g.aiming = !g.run && g.reload <= 0; if (g.mag <= 0 && g.reload <= 0) { g.reload = SMG.reload; g.burst = 0; say({ t: 'guardReload', id: g.id }); if (g.plan === 'peek') this.hide(g, time, 1.6); }
     if (g.plan === 'cover') {
       if (!g.cover) { g.cover = this.choose(g); g.path = g.cover ? path(g.x, g.z, g.cover.x, g.cover.z) : []; g.run = true; g.crouch = false; if (!g.cover) { this.peek(g, time, rnd); g.run = false; } }
       else if (!g.path.length) this.hide(g, time, 0.3 + rnd() * 0.5);
     } else if (g.plan === 'hide') {
       g.run = false; g.crouch = !!g.cover?.low; this.face(g, g.last.x, g.last.z, 5);
-      if (g.reload <= 0 && time > g.until) { if (blind > 4.5 && rnd() < 0.6) { g.plan = 'push'; g.crouch = false; g.path = path(g.x, g.z, g.last.x, g.last.z).slice(0, 2); g.until = time + 4; } else if (g.sees && g.crouch && reach < 7) this.recover(g); else this.peek(g, time, rnd); }
+      if (g.reload <= 0 && time > g.until) { if (blind > 4.5 && rnd() < 0.6) { say({ t: 'guardPush', id: g.id }); g.plan = 'push'; g.crouch = false; g.path = path(g.x, g.z, g.last.x, g.last.z).slice(0, 2); g.until = time + 4; } else if (g.sees && g.crouch && reach < 7) this.recover(g); else this.peek(g, time, rnd); }
     } else if (g.plan === 'peek') { g.run = false; if (!g.path.length) { g.crouch = false; this.face(g, g.last.x, g.last.z, 7); } if (time > g.until && g.burst <= 0) { if (rnd() < 0.3) this.recover(g); else this.hide(g, time, 0.8 + rnd() * 1.1); } }
     else { g.run = false; g.crouch = false; if (g.sees || !g.path.length || time > g.until) { if (!g.sees && reach < 2.5) g.seen = Math.min(g.seen, time - 9); this.recover(g); } }
     // shooting: two at a time, short bursts, and the first one goes wide on purpose

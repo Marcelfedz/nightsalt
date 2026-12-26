@@ -32,6 +32,7 @@ Double-click `Play.cmd` on Windows, or run `npm install`, `npm run build` and `n
 - `src/render` draws it with Three.js. `src/audio.ts` mixes real recordings with sounds made on the spot.
 - `npm test` checks the rules. `node scripts/play.mjs` opens the built game in Chrome with real input; its header lists the options.
 - `npm run bake` works out the ambient occlusion again. Run it after changing the map.
+- `node scripts/voices.mjs` records the lines of `src/sim/mission.ts` that have no voice yet. It needs `ELEVENLABS_API_KEY`.
 - `node scripts/assets.mjs` rebuilds the models, textures and sounds from their sources.
 
 Models, sounds and textures by others: [CREDITS.md](CREDITS.md).

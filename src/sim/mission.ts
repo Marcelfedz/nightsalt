@@ -1,5 +1,7 @@
 /** Mission 1 as data: what to do, where, what is said on the radio, and where Mara wakes up after falling. */
 export type Line = [who: 'Keeper' | 'Mara', text: string, seconds: number];
+/** The file name of a line: its own words. */
+export const slug = (text: string) => text.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 export interface Stage { goal: string; at: { x: number; y: number; z: number }; hold?: { seconds: number; text: string; reach: number }; from: { x: number; z: number; yaw: number }; say: Line[] }
 export const stages: Stage[] = [
   { goal: 'Cross the salt pans to the pump house', at: { x: -2, y: 1.4, z: 9 }, from: { x: -3, z: 57, yaw: 0 }, say: [

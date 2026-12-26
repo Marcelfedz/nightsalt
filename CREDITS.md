@@ -15,6 +15,8 @@
 | [Rifle and shotgun reloads](https://opengameart.org/content/gun-reload-sounds) | SpringySpringo | CC0 |
 | [Footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi | CC0 |
 
+Voices, guards' shouts, breaths, foghorn, machinery and sea were generated with [ElevenLabs](https://elevenlabs.io) (`scripts/voices.mjs`), under a paid plan. They are not recordings of real people playing these parts.
+
 Changes made here: smaller textures and meshes, unused animations removed, sounds converted to Ogg.
 
 Ideas studied while designing the enemies: [SANDLINE](https://github.com/xilinnihao-afk/sandline-threejs-fps) (choosing cover) and [Operation Ironhold](https://github.com/StarKnightt/operation-ironhold) (a limit on how many shoot at once). Both MIT.

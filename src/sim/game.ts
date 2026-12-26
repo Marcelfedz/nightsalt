@@ -1,6 +1,7 @@
 /** The whole game without pictures or sound: one step is 1/60 s, everything that happens is reported as events. */
 import { ammo, guards as specs, loot, START, type Box, type GuardSpec } from './map.ts';
-import { atGate, ending, spotted, stages, YARD, type Line } from './mission.ts';
+import { SPOKEN } from './spoken.ts';
+import { atGate, ending, slug, spotted, stages, YARD, type Line } from './mission.ts';
 import { ray, setGone } from './space.ts';
 import { eye, newPlayer, walk, type Input, type Player, type Step } from './player.ts';
 import { hitGuard, Squad, type Guard, type GuardEvent } from './guard.ts';
@@ -45,7 +46,7 @@ export class Game {
     this.squad = new Squad(specs.filter((g) => (!g.wave || s.stage > 1) && !s.dead.includes(g.id))); setGone(s.stage > 1 ? ['backdoor'] : []); this.events = []; this.say({ t: 'back' }); this.say({ t: 'goal', text: stages[s.stage].goal });
   }
   private mission(i: Input, dt: number) {
-    const p = this.player; if (this.lines.length && this.time >= this.lineEnd && p.hp > 0) { const l = this.lines.shift()!; this.lineEnd = this.time + l[2] + 0.35; this.say({ t: 'radio', line: l }); }
+    const p = this.player; if (this.lines.length && this.time >= this.lineEnd && p.hp > 0) { const l = this.lines.shift()!; this.lineEnd = this.time + (SPOKEN[slug(l[1])] ?? l[2]) + 0.4; this.say({ t: 'radio', line: l }); }
     if (this.won || p.hp <= 0) return; const s = stages[this.stage];
     if (this.weapon.total < 6 && this.taken.size) { this.taken.clear(); this.say({ t: 'pickup', n: 0 }); } // never stranded without a round: the boxes fill up again
     ammo.forEach(([x, y, z], k) => { if (!this.taken.has(k) && Math.hypot(p.x - x, p.z - z) < 1.5 && Math.abs(p.y - y) < 1.6 && this.weapon.fill()) { this.taken.add(k); this.say({ t: 'pickup', n: 1 }); } });
