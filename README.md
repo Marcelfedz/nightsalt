@@ -2,8 +2,29 @@
 
 A short first-person shooter campaign for the browser. One night, one island, and somebody on the radio asking you to put out the lights.
 
-In development: mission 1 of 6, *Low Tide*. The story is in [docs/STORY.md](docs/STORY.md) (spoilers).
+![Title screen over the salt pans, with the lighthouse behind](docs/title.jpg)
 
-Play: double-click `Play.cmd` on Windows, or `npm install`, `npm run build`, `npm run preview`. Needs Node.js 23.6 or newer.
+![Shooting at a guard in the doorway of the pump house](docs/fight.jpg)
 
-Models, sounds and textures: [CREDITS.md](CREDITS.md).
+Mission 1 of 6, *Low Tide*, can be played from start to end. The story of all six is in [docs/STORY.md](docs/STORY.md) (spoilers).
+
+## Play
+
+Double-click `Play.cmd` on Windows, or run `npm install`, `npm run build` and `npm run preview`. It needs Node.js 23.6 or newer, a mouse and a keyboard.
+
+| Key | Action |
+|---|---|
+| WASD, mouse | Walk, look |
+| Left button, right button | Fire, aim |
+| Shift | Sprint |
+| C | Crouch, or slide while sprinting |
+| Space, R, E | Jump, reload, use |
+
+## How it is built
+
+- `src/sim` is the whole game without pictures: level, movement, pistol, guards and mission. It runs in Node, so tests and bots play it.
+- `src/render` draws it with Three.js. `src/audio.ts` mixes real recordings with sounds made on the spot.
+- `npm test` checks the rules. `node scripts/play.mjs` opens the built game in Chrome with real input; its header lists the options.
+- `node scripts/assets.mjs` rebuilds the models, textures and sounds from their sources.
+
+Models, sounds and textures by others: [CREDITS.md](CREDITS.md).
