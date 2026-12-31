@@ -9,8 +9,10 @@ import { FLOAT, MOORED, town } from './town.ts';
 import { dice, grass, rocks, scatter, Sea, terrain } from './coast.ts';
 import { FAR_MAST, FLAT, HILL, inland, land, rough, SHELF } from '../sim/land.ts';
 import { sees } from '../sim/space.ts';
-import { boxes, glass, island, lamps, MISSION, panes, roofs, type Box, type Skin } from '../sim/map.ts';
+import type { Lamp } from '../sim/build.ts';
+import { boxes, glass, rooms, things, island, lamps, MISSION, panes, roofs, type Box, type Skin } from '../sim/map.ts';
 import { Panes } from './glass.ts';
+import { Rooms, shell } from './rooms.ts';
 import { MAST } from '../sim/level2.ts';
 
 /** The second mission happens by moonlight. */
@@ -75,7 +77,7 @@ export class World {
     // the lamp that lights the player casts shadows too, so a guard in the doorway throws his across the floor
     const lamp = this.lights[0]; lamp.castShadow = true; lamp.shadow.mapSize.setScalar(512); lamp.shadow.camera.near = 0.15; lamp.shadow.bias = -0.004; lamp.shadow.normalBias = 0.03; lamp.shadow.radius = 3; lamp.shadow.needsUpdate = this.sun.shadow.needsUpdate = true; lamp.shadow.autoUpdate = this.sun.shadow.autoUpdate = false;
     if (NIGHT) { this.home = new THREE.Group(); this.home.position.y = -HILL; s.add(this.home); this.lightOn = false; }
-    this.ground(); this.boxes(island); this.props(props, island.boxes); if (!NIGHT) this.landing(); this.moored(); await this.coast(load); this.salt(); this.towers(); this.far(); if (NIGHT) { this.distant(); this.home = s; this.lightOn = true; this.station(); this.boxes({ boxes, roofs, panes, lamps, glass }); this.props(props, boxes); } this.lamps();
+    this.ground(); this.boxes(island); this.props(props, island.boxes); if (!NIGHT) this.landing(); this.moored(); await this.coast(load); this.hung = await this.inside.build(load, things, rooms, lamps); s.add(this.inside.group); this.salt(); this.towers(); this.far(); if (NIGHT) { this.distant(); this.home = s; this.lightOn = true; this.station(); this.boxes({ boxes, roofs, panes, lamps, glass }); this.props(props, boxes); } this.lamps();
   }
   /** Once everything is in the scene: every lit material learns how much sky it sees. */
   shade() { const done = new Set<THREE.Material>(); this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; for (const x of Array.isArray(m) ? m : m ? [m] : []) if (x instanceof THREE.MeshStandardMaterial && !done.has(x)) { done.add(x); patch(x, this.sky.patch()); } }); }
@@ -110,6 +112,7 @@ export class World {
     return patch(m, { key: 'patchy', run: (sh) => { sh.vertexShader = swap(swap(sh.vertexShader, 'common', 'varying vec2 vW;'), 'begin_vertex', 'vW = position.xz;'); sh.fragmentShader = swap(swap(sh.fragmentShader, 'common', 'varying vec2 vW;'), 'map_fragment', 'diffuseColor.rgb *= .72 + .5 * fbm(vW*.4);'); } }, wet(0.5));
   }
 
+  private inside = new Rooms(); private hung: Lamp[] = [];
   /** The windows of the level being played. */
   panes!: Panes;
   private mats?: Partial<Record<Skin, [THREE.Material, number]>>;
@@ -137,7 +140,7 @@ export class World {
       else if (b.skin === 'rail') { const along = w > d, n = along ? w : d; put('rail', bar(x, top - 0.05, z, w, 0.05, d, 0x8d9398), bar(x, y + h * 0.5, z, w * (along ? 1 : 0.6), 0.03, d * (along ? 0.6 : 1), 0x8d9398)); for (let o = -n / 2; o <= n / 2 + 0.01; o += n / Math.max(1, Math.round(n / 1.1))) put('rail', bar(x + (along ? o : 0), y, z + (along ? 0 : o), 0.05, h, 0.05, 0x8d9398)); }
       else if (mats[b.skin]) put(b.skin, boxGeo(b, mats[b.skin]![1], b.tint));
     }
-    if (NIGHT && level !== island) this.extras(put); const far = new Panes(level.glass, level.panes); if (!NIGHT || level !== island) this.panes = far; this.home.add(far.group); const lit = town({ put, bar }, level, level === island); if (lit.lit.length) this.mesh(lit.lit, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.15, 0.5) }), false); if (lit.dark.length) this.mesh(lit.dark, new THREE.MeshStandardMaterial({ color: 0x1a1f28, roughness: 0.08, metalness: 0.2, envMapIntensity: 1.6 }), false);
+    if (NIGHT && level !== island) this.extras(put); const far = new Panes(level.glass, level.panes); if (!NIGHT || level !== island) this.panes = far; this.home.add(far.group); if (!NIGHT || level !== island) shell({ put, bar }, rooms); const lit = town({ put, bar }, level, level === island); if (lit.lit.length) this.mesh(lit.lit, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.15, 0.5) }), false); if (lit.dark.length) this.mesh(lit.dark, new THREE.MeshStandardMaterial({ color: 0x1a1f28, roughness: 0.08, metalness: 0.2, envMapIntensity: 1.6 }), false);
     if (level === island) {
     // trims: roof edges and door frames keep the big plain walls from looking like cardboard
     put('concrete', bar(-2, 3.72, 9.35, 25.2, 0.2, 0.18), bar(-2, 3.72, -5.35, 25.2, 0.2, 0.18)); for (const [dx, dz] of [[-2, 9], [5.5, -5]]) put('planks', bar(dx - 1, 0, dz, 0.12, 2.36, 0.4), bar(dx + 1, 0, dz, 0.12, 2.36, 0.4), bar(dx, 2.3, dz, 2.12, 0.12, 0.4)); for (const [wx, wz] of [[-9, 9], [5, 9], [-9, -5]]) put('planks', bar(wx, 0.98, wz, 2, 0.08, 0.42), bar(wx, 2.3, wz, 2, 0.1, 0.36), bar(wx, 1.05, wz, 0.05, 1.25, 0.06));
@@ -213,12 +216,12 @@ export class World {
     boxes.filter((b) => b.skin === 'dish').forEach((b, i) => { const shell = new THREE.SphereGeometry(3.1, 26, 9, 0, Math.PI * 2, 0, 0.62), back = shell.clone(); back.scale(1, 1, 1); const ix = back.index!.array as Uint16Array; for (let k = 0; k < ix.length; k += 3) [ix[k], ix[k + 1]] = [ix[k + 1], ix[k]]; back.computeVertexNormals(); for (const g of [shell, back]) put('concrete', tint(g.translate(0, -3.1, 0).rotateX(Math.PI).rotateX(0.75).rotateY(i * 1.9 + 0.6).translate(b.x, b.y + 2.2, b.z), 0xe4e6ea)); put('rust', tint(new THREE.CylinderGeometry(0.16, 0.3, 2.3, 10).translate(b.x, b.y + 1.15, b.z), 0x8d9398), bar(b.x, b.y, b.z, 1.5, 0.35, 1.5, 0x9a9a9a)); });
     for (const [dx, dz] of [[17, 14], [-19, 13], [16, -17], [-18, -18]]) for (const h of [22, 40]) { const a = new THREE.Vector3(MAST.x, 4.3 + h, MAST.z), b = new THREE.Vector3(MAST.x + dx, 3.7, MAST.z + dz), l = a.distanceTo(b); put('rust', tint(new THREE.CylinderGeometry(0.025, 0.025, l, 5).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), 0x55595e)); if (h === 22) put('concrete', bar(b.x, 3.6, b.z, 0.8, 0.5, 0.8)); }
   }
-  private lamps() { const bulbs: THREE.BufferGeometry[] = [], cold: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = []; lamps.forEach((l, i) => { (l.group === 'power' ? cold : bulbs).push(new THREE.SphereGeometry(0.08, 10, 8).translate(l.x, l.y + 0.12, l.z)); caps.push(new THREE.ConeGeometry(0.26, 0.2, 16, 1, true).translate(l.x, l.y + 0.26, l.z)); const s = this.sprite(l.color, 1.5); s.position.set(l.x, l.y + 0.08, l.z); this.scene.add(s); this.glows.push({ s, i }); }); this.mesh(bulbs, new THREE.MeshBasicMaterial({ color: 0xfff1d6 }), false); if (cold.length) this.mesh(cold, this.cold, false); this.mesh(caps, new THREE.MeshStandardMaterial({ color: 0x2c2f33, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide }), false); }
+  private lamps() { const bulbs: THREE.BufferGeometry[] = [], cold: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = []; lamps.forEach((l, i) => { (l.group === 'power' ? cold : bulbs).push(new THREE.SphereGeometry(0.08, 10, 8).translate(l.x, l.y + 0.12, l.z)); if (!this.hung.includes(l)) caps.push(new THREE.ConeGeometry(0.26, 0.2, 16, 1, true).translate(l.x, l.y + 0.26, l.z)); const s = this.sprite(l.color, 1.5); s.position.set(l.x, l.y + 0.08, l.z); this.scene.add(s); this.glows.push({ s, i }); }); this.mesh(bulbs, new THREE.MeshBasicMaterial({ color: 0xfff1d6 }), false); if (cold.length) this.mesh(cold, this.cold, false); this.mesh(caps, new THREE.MeshStandardMaterial({ color: 0x2c2f33, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide }), false); }
 
   setDoor(id: string, k: number) { const d = this.doors.get(id); if (!d) return; if (id === 'gate') d.position.y = k * 3.1; else { d.position.x = k * 1.75; } }
   /** Returns true when the shadow map has to be drawn again. */
   update(dt: number, eye: THREE.Vector3, tick: number) {
-    this.time.value += dt; this.panes.update(dt); const t = this.time.value; if (NIGHT) { this.ferry.position.x = -70 + t * 0.25 % 60; this.cold.color.setHex(this.powered ? 0xfff1d6 : 0x23262b); } this.sea.update(t); for (const [i, b] of this.afloat.entries()) { b.o.position.y = b.y + Math.sin(t * 0.8 + i * 1.7) * 0.07 * b.k; b.o.rotation.set(Math.sin(t * 0.66 + i) * 0.018 * b.k, b.turn + Math.sin(t * 0.2 + i * 2) * 0.02, Math.sin(t * 0.92 + i * 2.1) * 0.045 * b.k); }
+    this.time.value += dt; this.panes.update(dt); this.inside.update(eye); const t = this.time.value; if (NIGHT) { this.ferry.position.x = -70 + t * 0.25 % 60; this.cold.color.setHex(this.powered ? 0xfff1d6 : 0x23262b); } this.sea.update(t); for (const [i, b] of this.afloat.entries()) { b.o.position.y = b.y + Math.sin(t * 0.8 + i * 1.7) * 0.07 * b.k; b.o.rotation.set(Math.sin(t * 0.66 + i) * 0.018 * b.k, b.turn + Math.sin(t * 0.2 + i * 2) * 0.02, Math.sin(t * 0.92 + i * 2.1) * 0.045 * b.k); }
     this.fade += ((this.lightOn ? 1 : 0) - this.fade) * (1 - Math.exp(-dt * 3)); this.harbour.visible = this.fade > 0.01 && !NIGHT; this.harbour.children.forEach((c) => { const m = (c as THREE.Mesh).material as THREE.ShaderMaterial & THREE.SpriteMaterial; if (m.uniforms) m.uniforms.a.value = 0.34 * this.fade; else m.opacity = this.fade; }); this.panelLamp.color.setHex((NIGHT ? !this.powered : this.lightOn) ? 0xff3b1f : 0x58ff7a);
     this.beams[0].rotation.y = t * 0.9; this.beams[1].rotation.y = -t * 0.45; for (const g of this.glows) if (g.i >= 0) g.s.visible = this.powered || lamps[g.i].group !== 'power'; else if (NIGHT) { g.s.visible = this.lightOn; g.s.material.opacity = 0.55 + 0.45 * Math.sin(t * 2.2); } else g.s.material.opacity = Math.sin(t * 2.2) > 0.2 ? 1 : 0.08;
     // only the nearest lamps really light the scene
