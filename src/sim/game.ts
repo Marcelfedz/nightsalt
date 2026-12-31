@@ -1,8 +1,8 @@
 /** The whole game without pictures or sound: one step is 1/60 s, everything that happens is reported as events. */
-import { ammo, guards as specs, loot, START, type Box, type GuardSpec } from './map.ts';
+import { ammo, glass, guards as specs, loot, START, type Box, type GuardSpec } from './map.ts';
 import { SPOKEN } from './spoken.ts';
 import { ending, slug, spotted, stages, type Line } from './mission.ts';
-import { ray, setGone } from './space.ts';
+import { mend, ray, setGone, shatter } from './space.ts';
 import { eye, newPlayer, walk, type Input, type Player, type Step } from './player.ts';
 import { hitGuard, Squad, type Guard, type GuardEvent } from './guard.ts';
 import { forward, GUNS, kick, spread, Weapon, weaponStep, type Cue, type GunId } from './weapon.ts';
@@ -14,7 +14,7 @@ export class Game {
   player: Player; weapon = new Weapon(); squad: Squad; time = 0; events: Event[] = []; stats = { shots: 0, hits: 0, heads: 0, kills: 0, falls: 0, seen: 0 }; private seed: number;
   stage = 0; hold = 0; won = false; story: boolean; taken = new Set<number>(); searched = new Set<string>(); private quietUntil = 0; private lines: Line[] = []; private lineEnd = 1.2; private saidSpotted = false; private saidNear = new Set<number>(); /** Seconds left of holding a place, or 0. */ siege = 0; opened: string[] = []; called: string[] = []; private save = { stage: 0, from: START as { x: number; z: number; yaw: number }, dead: [] as string[], guns: new Weapon().copy(), now: 'kestrel' as GunId, taken: [] as number[], searched: [] as string[], looted: [] as string[], opened: [] as string[], called: [] as string[] }; looted = new Set<string>(); private useHeld = false;
   /** Without a list of guards this is the real mission; with one, a sandbox for tests. */
-  constructor(at = START, seed = 7, guards?: GuardSpec[]) { this.player = newPlayer(at); this.seed = seed; this.story = !guards; this.squad = new Squad(guards ?? specs.filter((g) => !g.wave)); setGone([]); if (this.story) { this.lines = [...stages[0].say]; this.say({ t: 'goal', text: stages[0].goal }); } }
+  constructor(at = START, seed = 7, guards?: GuardSpec[]) { this.player = newPlayer(at); this.seed = seed; this.story = !guards; this.squad = new Squad(guards ?? specs.filter((g) => !g.wave)); setGone([]); mend(); if (this.story) { this.lines = [...stages[0].say]; this.say({ t: 'goal', text: stages[0].goal }); } }
   rnd = () => { let t = (this.seed += 0x6d2b79f5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   private say = (e: Event) => { this.events.push(e); };
   take() { const e = this.events; this.events = []; return e; }
@@ -72,7 +72,7 @@ export class Game {
   private shoot() {
     const p = this.player, s = spread(this.weapon, p), a = this.rnd() * Math.PI * 2, r = Math.sqrt(this.rnd()) * s, d = forward(p.yaw + Math.cos(a) * r, p.pitch + Math.sin(a) * r), from: V3 = [p.x, eye(p), p.z];
     const gun = this.weapon.spec, h = ray(...from, ...d, gun.range); let l = Math.min(h.d, gun.range), who: Guard | null = null, part = 'body'; for (const g of this.squad.guards) { const k = hitGuard(g, from, d); if (k && k.d < l) { l = k.d; who = g; part = k.part; } }
-    const to = from.map((v, k) => v + d[k] * l) as V3; this.stats.shots++; this.say({ t: 'shot', gun: this.weapon.now, from, to, normal: who ? [-d[0], -d[1], -d[2]] : [h.nx, h.ny, h.nz], box: who ? null : h.box, hit: who ? 'guard' : h.box ? 'wall' : h.d < Infinity ? 'ground' : 'air' });
+    const to = from.map((v, k) => v + d[k] * l) as V3; this.stats.shots++; for (const i of shatter(...from, ...d, l)) { this.say({ t: 'glass', i, dx: d[0], dz: d[2] }); this.squad.noise(glass[i].x, glass[i].z, 15, this.time, this.rnd, this.say); } this.say({ t: 'shot', gun: this.weapon.now, from, to, normal: who ? [-d[0], -d[1], -d[2]] : [h.nx, h.ny, h.nz], box: who ? null : h.box, hit: who ? 'guard' : h.box ? 'wall' : h.d < Infinity ? 'ground' : 'air' });
     if (who) { const head = part === 'head', dead = this.squad.hurt(who, head ? gun.head : part === 'leg' ? gun.leg : gun.body, this.time, p, this.say); this.stats.hits++; if (head) this.stats.heads++; if (dead) this.stats.kills++; this.say({ t: 'guardHit', id: who.id, head, dead }); }
     this.squad.noise(p.x, p.z, 26, this.time, this.rnd, this.say); kick(this.weapon, p, this.rnd);
   }

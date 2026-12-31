@@ -3,14 +3,14 @@
  * around the last place it saw Mara. At most two shoot at the same time, so a fight can be read.
  */
 import { boxes, LANDING, type GuardSpec } from './map.ts';
-import { clear, floorAt, ground, move, path, ray, sees, walkable, type Body, type Point } from './space.ts';
+import { clear, shatter, floorAt, ground, move, path, ray, sees, walkable, type Body, type Point } from './space.ts';
 import { eye, RADIUS, TALL, type Player } from './player.ts';
 import { forward } from './weapon.ts';
 type V3 = [number, number, number];
 export const SMG = { gap: 0.105, damage: 8, mag: 24, reload: 2.1, shooters: 2 };
 export type Mood = 'patrol' | 'look' | 'fight' | 'dead';
 export interface Guard extends Body { id: string; spec: GuardSpec; yaw: number; hp: number; mood: Mood; notice: number; seen: number; last: Point; sees: boolean; path: Point[]; leg: number; wait: number; crouch: boolean; run: boolean; aiming: boolean; speed: number; cover: { x: number; z: number; low: boolean } | null; plan: 'cover' | 'hide' | 'peek' | 'push'; until: number; burst: number; next: number; mag: number; reload: number; react: number; hurt: number; died: number; fell: number; stuck: number; first: boolean; peekAt: Point | null; think: number }
-export type GuardEvent = { t: 'guardShot'; id: string; from: V3; to: V3; normal: V3; hit: boolean } | { t: 'spotted'; id: string } | { t: 'heard'; id: string } | { t: 'lost' | 'guardReload' | 'guardPush'; id: string } | { t: 'guardStep'; id: string; x: number; y: number; z: number };
+export type GuardEvent = { t: 'glass'; i: number; dx: number; dz: number } | { t: 'guardShot'; id: string; from: V3; to: V3; normal: V3; hit: boolean } | { t: 'spotted'; id: string } | { t: 'heard'; id: string } | { t: 'lost' | 'guardReload' | 'guardPush'; id: string } | { t: 'guardStep'; id: string; x: number; y: number; z: number };
 export const newGuard = (spec: GuardSpec, k: number): Guard => { const [x, z] = spec.route[0], n = spec.route[1] ?? [0, 60]; return { id: spec.id, spec, x, y: floorAt(x, ground(x, z) + 0.95, z, 0.3), z, vy: 0, ground: false, yaw: Math.atan2(-(n[0] - x), -(n[1] - z)), hp: spec.hp ?? 100, mood: 'patrol', notice: 0, seen: -99, last: { x, z }, sees: false, path: [], leg: 0, wait: k * 0.4, crouch: false, run: false, aiming: false, speed: 0, cover: null, plan: 'cover', until: 0, burst: 0, next: 0, mag: SMG.mag, reload: 0, react: 0, hurt: -9, died: -1, fell: 0, stuck: 0, first: true, peekAt: null, think: k * 0.03 }; };
 export const height = (g: Guard) => g.crouch ? 1.15 : 1.8;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -86,6 +86,7 @@ export class Squad {
     const [fx, , fz] = forward(g.yaw, 0), from: V3 = [g.x + fx * 0.55, g.y + 1.45, g.z + fz * 0.55], ty = p.y + p.h * 0.62, dx = p.x - from[0], dy = ty - from[1], dz = p.z - from[2], n = Math.hypot(dx, dy, dz) || 1, v = Math.hypot(p.vx, p.vz);
     const wide = (0.041 + Math.min(0.03, v * 0.0052) + (p.h < 1.4 ? 0.006 : 0) + (g.path.length ? 0.02 : 0)) * (g.first ? 2.1 : 1), a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * wide, yaw = Math.atan2(-dx, -dz) + Math.cos(a) * r, d = forward(yaw, Math.asin(dy / n) + Math.sin(a) * r);
     const w = ray(...from, ...d, 90), flat = d[0] ** 2 + d[2] ** 2, k = ((p.x - from[0]) * d[0] + (p.z - from[2]) * d[2]) / flat, y = from[1] + d[1] * k, hit = k > 0 && k < w.d && y > p.y && y < p.y + p.h && Math.hypot(from[0] + d[0] * k - p.x, from[2] + d[2] * k - p.z) < RADIUS, l = hit ? k : Math.min(90, w.d);
+    for (const i of shatter(...from, ...d, l)) say({ t: 'glass', i, dx: d[0], dz: d[2] });
     say({ t: 'guardShot', id: g.id, from, to: [from[0] + d[0] * l, from[1] + d[1] * l, from[2] + d[2] * l], normal: w.d < 90 ? [w.nx, w.ny, w.nz] : [0, 0, 0], hit }); if (hit) hitPlayer(SMG.damage, g);
   }
   private hide(g: Guard, time: number, s: number) { if (g.cover && !g.cover.low && dist(g, g.cover) > 0.4) g.path = clear(g.x, g.z, g.cover.x, g.cover.z) ? [{ x: g.cover.x, z: g.cover.z }] : path(g.x, g.z, g.cover.x, g.cover.z); g.plan = 'hide'; g.until = time + s; }

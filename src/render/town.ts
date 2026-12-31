@@ -1,8 +1,9 @@
 /** The village and the quay: roofs, windows, doors, chimneys, posts and wires, and what floats alongside. The walls themselves are the level's boxes. */
 import * as THREE from 'three';
-import type { Box, builder, Lamp, Skin } from '../sim/build.ts';
+import { frames } from './glass.ts';
+import type { Box, builder, Glass, Lamp, Skin } from '../sim/build.ts';
 type Made = ReturnType<typeof builder>;
-type Level = { boxes: Box[]; lamps: Lamp[]; roofs: Made['roofs']; panes: Made['panes'] };
+type Level = { glass: Glass[]; boxes: Box[]; lamps: Lamp[]; roofs: Made['roofs']; panes: Made['panes'] };
 import { land, SEA } from '../sim/land.ts';
 type Bar = (x: number, y: number, z: number, w: number, h: number, d: number, tint?: number) => THREE.BufferGeometry;
 const white = (g: THREE.BufferGeometry, c = 0xffffff) => { const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
@@ -17,10 +18,10 @@ function roof({ put, bar }: Pieces, r: Level['roofs'][number]) {
   const ridge = at(0, top - 0.03, 0); put('tiles', r.along === 'z' ? bar(ridge[0], ridge[1], ridge[2], 0.24, 0.11, len * 2 + e * 2, 0xd8c8bc) : bar(ridge[0], ridge[1], ridge[2], len * 2 + e * 2, 0.11, 0.24, 0xd8c8bc)); if (half < 6 && r.skin !== 'planks') { const c = at(half * 0.45, y + r.rise * 0.3, len * 0.55); put('white', bar(c[0], c[1], c[2], 0.62, r.rise * 0.7 + 0.75, 0.62)); put('concrete', bar(c[0], c[1] + r.rise * 0.7 + 0.75, c[2], 0.76, 0.1, 0.76)); }
 }
 /** Frames, sills and shutters; the lit panes glow and are returned apart. */
-function openings({ put, bar }: Pieces, panes: Level['panes'], glass: { lit: THREE.BufferGeometry[]; dark: THREE.BufferGeometry[] }) {
+function openings({ put, bar }: Pieces, panes: Level['panes']) {
   for (const [k, p] of panes.entries()) {
     const side = p.face === 'n' || p.face === 's', s = p.face === 's' || p.face === 'e' ? 1 : -1, box = (a: number, y: number, out: number, w: number, h: number, d: number, c: number) => side ? bar(p.x + a, y, p.z + s * out, w, h, d, c) : bar(p.x + s * out, y, p.z + a, d, h, w, c), low = p.y - p.h / 2, colour = p.door ? 0x7b5a45 : [0x4f6f78, 0x6b7d5a, 0x7a4a3c][Math.floor(p.z / 11 + 9) % 3];
-    if (p.door) { put('planks', box(0, low, 0.03, p.w, p.h, 0.07, colour)); put('concrete', box(0, low - 0.02, 0.28, p.w + 0.5, 0.14, 0.6, 0xffffff)); put('rust', box(p.w * 0.36, low + p.h * 0.45, 0.09, 0.05, 0.12, 0.05, 0xd8c080)); } else { (p.lit ? glass.lit : glass.dark).push(box(0, low, 0.012, p.w, p.h, 0.03, 0xffffff)); put('planks', box(0, low + p.h / 2 - 0.02, 0.04, p.w, 0.04, 0.05, 0xd9d0c4), box(0, low, 0.04, 0.045, p.h, 0.05, 0xd9d0c4)); for (const a of [-1, 1]) if ((k + a) % 5) put('planks', box(a * (p.w * 0.78), low, 0.05, p.w * 0.5, p.h, 0.05, colour)); }
+    if (p.door) { put('planks', box(0, low, 0.03, p.w, p.h, 0.07, colour)); put('concrete', box(0, low - 0.02, 0.28, p.w + 0.5, 0.14, 0.6, 0xffffff)); put('rust', box(p.w * 0.36, low + p.h * 0.45, 0.09, 0.05, 0.12, 0.05, 0xd8c080)); } else { put('planks', box(0, low + p.h / 2 - 0.02, 0.04, p.w, 0.04, 0.05, 0xd9d0c4), box(0, low, 0.04, 0.045, p.h, 0.05, 0xd9d0c4)); for (const a of [-1, 1]) if ((k + a) % 5) put('planks', box(a * (p.w * 0.78), low, 0.05, p.w * 0.5, p.h, 0.05, colour)); }
     for (const a of [-1, 1]) put('planks', box(a * p.w / 2, low, 0.05, 0.07, p.h + 0.06, 0.1, 0xcfc6ba)); put('planks', box(0, low + p.h, 0.05, p.w + 0.14, 0.08, 0.11, 0xcfc6ba)); if (!p.door) put('concrete', box(0, low - 0.08, 0.08, p.w + 0.24, 0.08, 0.2, 0xffffff));
   }
 }
@@ -29,8 +30,8 @@ const UPHILL: [number, number, number, number, number, Skin][] = [[74, 34, 8, 6,
 /** A post with an arm for a lamp out in the open, standing on `foot`. */
 function hang({ put, bar }: Pieces, l: Lamp, s: number, foot: number) { const h = l.y - foot + 0.55; put('rust', white(new THREE.CylinderGeometry(0.055, 0.085, h, 10).translate(l.x + s * 0.85, foot + h / 2, l.z), 0x3b4045), bar(l.x + s * 0.42, l.y + 0.42, l.z, 0.95, 0.06, 0.06, 0x3b4045), bar(l.x, l.y + 0.26, l.z, 0.04, 0.2, 0.04, 0x3b4045), white(new THREE.CylinderGeometry(0.16, 0.2, 0.3, 10).translate(l.x + s * 0.85, foot + 0.15, l.z), 0x3b4045)); }
 /** `village` adds what only the salt works have: the houses uphill, the quay, the crane and the wires. */
-export function town(p: Pieces, { boxes, lamps, panes, roofs }: Level, village: boolean) {
-  const glass = { lit: [] as THREE.BufferGeometry[], dark: [] as THREE.BufferGeometry[] }; roofs.forEach((r) => roof(p, r)); openings(p, panes, glass);
+export function town(p: Pieces, { boxes, glass: panesOf, lamps, panes, roofs }: Level, village: boolean) {
+  const glass = { lit: [] as THREE.BufferGeometry[], dark: [] as THREE.BufferGeometry[] }; roofs.forEach((r) => roof(p, r)); openings(p, panes); frames(p, panesOf);
   for (const l of lamps) if (l.post) hang(p, l, 1, l.y - 4.4);
   if (!village) return glass;
   for (const [k, [x, z, w, d, turn, skin]] of UPHILL.entries()) {

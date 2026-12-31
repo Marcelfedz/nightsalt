@@ -1,5 +1,5 @@
 /** Bodies, rays and routes against the level's boxes. Bodies are upright boxes that slide along walls and climb small steps. */
-import { BOUNDS, boxes, SEEDS, type Box } from './map.ts';
+import { BOUNDS, boxes, glass, SEEDS, type Box } from './map.ts';
 export const STEP = 0.46;
 const gone = new Set<string>();
 export let revision = 0;
@@ -12,6 +12,18 @@ const CELL = 4, NX = Math.ceil((BOUNDS.x1 - BOUNDS.x0 + 8) / CELL), NZ = Math.ce
 const cells: Box[][] = Array.from({ length: NX * NZ }, () => []);
 const cx = (x: number) => Math.min(NX - 1, Math.max(0, Math.floor((x - BOUNDS.x0 + 4) / CELL))), cz = (z: number) => Math.min(NZ - 1, Math.max(0, Math.floor((z - BOUNDS.z0 + 4) / CELL)));
 for (const b of boxes) for (let i = cx(b.x - b.w / 2); i <= cx(b.x + b.w / 2); i++) for (let j = cz(b.z - b.d / 2); j <= cz(b.z + b.d / 2); j++) cells[j * NX + i].push(b);
+
+// ---- windows
+const broken = new Set<number>(), real = glass.map((g, i) => ({ g, i })).filter(({ g }) => g.blind === undefined);
+export const isBroken = (i: number) => broken.has(i);
+export const mend = () => broken.clear();
+/** Whole windows that a shot of length `max` goes through; they are broken from now on. */
+export function shatter(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number) {
+  const out: number[] = []; for (const [i, g] of glass.entries()) { if (broken.has(i)) continue; const side = g.along === 'x', v = side ? dz : dx; if (Math.abs(v) < 1e-6) continue; const t = (side ? g.z - z : g.x - x) / v; if (t < 0 || t > max + 0.08) continue; const a = side ? x + dx * t - g.x : z + dz * t - g.z, h = y + dy * t; if (Math.abs(a) < g.w / 2 && h > g.y && h < g.y + g.h) { broken.add(i); out.push(i); } }
+  return out;
+}
+/** Is there a whole window in the way of a body? */
+const paned = (x: number, y: number, z: number, r: number, h: number) => real.some(({ g, i }) => !broken.has(i) && Math.abs(x - g.x) < (g.along === 'x' ? g.w / 2 : 0.05) + r && Math.abs(z - g.z) < (g.along === 'x' ? 0.05 : g.w / 2) + r && y < g.y + g.h && y + h > g.y);
 
 function hits(x: number, y: number, z: number, r: number, h: number, fn: (b: Box) => void) {
   const i0 = cx(x - r), i1 = cx(x + r), j0 = cz(z - r), j1 = cz(z + r);
@@ -29,6 +41,7 @@ export function move(b: Body, dx: number, dz: number, dt: number, r: number, h: 
   for (let i = 0; i < n; i++) for (const [ax, az] of [[dx / n, 0], [0, dz / n]]) {
     if (!ax && !az) continue;
     const x = Math.min(BOUNDS.x1 - r, Math.max(BOUNDS.x0 + r, b.x + ax)), z = Math.min(BOUNDS.z1 - r, Math.max(BOUNDS.z0 + r, b.z + az));
+    if (paned(x, b.y, z, r, h)) continue;
     if (free(x, b.y, z, r, h)) { b.x = x; b.z = z; continue; }
     const top = floorAt(x, b.y + STEP, z, r);
     if ((b.ground || b.vy <= 0) && top > b.y && free(x, top, z, r, h)) { b.x = x; b.z = z; b.y = top; }
