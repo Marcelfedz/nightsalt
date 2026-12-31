@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { detail, NOISE, patch, Sky, softShadows, swap, wet } from './patch.ts';
+import { aged, detail, NOISE, patch, Sky, softShadows, swap, wet } from './patch.ts';
 import { rowboat, trawler } from './boats.ts';
 import { FLOAT, MOORED, town } from './town.ts';
-import { dice, grass, rocks, scatter, Sea, terrain } from './coast.ts';
-import { FAR_MAST, FLAT, HILL, inland, land, rough, SHELF } from '../sim/land.ts';
+import { dice, grass, outcrops, rocks, scatter, Sea, terrain } from './coast.ts';
+import { FAR_MAST, FLAT, HILL, inland, land, levelled, rough } from '../sim/land.ts';
 import { sees } from '../sim/space.ts';
 import type { Lamp } from '../sim/build.ts';
 import { boxes, glass, rooms, things, island, lamps, MISSION, panes, roofs, type Box, type Skin } from '../sim/map.ts';
@@ -30,7 +30,7 @@ let aniso = 4;
 const pictures = new Map<string, THREE.Texture>();
 function surface(id: string, more: THREE.MeshStandardMaterialParameters = {}, repeat = 1) {
   const t = (s: string, colour = false) => { const key = `${id}_${s}_${repeat}`, had = pictures.get(key); if (had) return had; const m = tex.load(`assets/tex/${id}_${s}.webp`); m.wrapS = m.wrapT = THREE.RepeatWrapping; m.repeat.setScalar(repeat); m.anisotropy = aniso; if (colour) m.colorSpace = THREE.SRGBColorSpace; pictures.set(key, m); return m; };
-  const arm = t('r'), m = new THREE.MeshStandardMaterial({ map: t('c', true), normalMap: t('n'), roughnessMap: arm, metalnessMap: arm, metalness: 1, vertexColors: true, shadowSide: THREE.FrontSide, ...more }); return patch(m, detail());
+  const arm = t('r'), m = new THREE.MeshStandardMaterial({ map: t('c', true), normalMap: t('n'), roughnessMap: arm, metalnessMap: arm, metalness: 1, vertexColors: true, shadowSide: THREE.FrontSide, ...more }); return patch(m, detail(), aged(/wall|plaster|iron|planks|rusty/.test(id) ? 1 : 0.6));
 }
 /** A box in the world with its texture laid out in metres, so neighbours line up. */
 function boxGeo(b: Pick<Box, 'x' | 'y' | 'z' | 'w' | 'h' | 'd'>, scale: number, tint = 0xffffff) {
@@ -164,9 +164,10 @@ export class World {
   }
   /** The island beyond the walls: ground, rocks along the water, shrubs and dry grass. */
   private async coast(load: Load) {
-    const rnd = dice(11), ground = terrain(); ground.receiveShadow = true; this.home.add(ground); const [a, b, c, s1, s2] = await Promise.all(['namaqualand_boulder_03', 'namaqualand_boulder_05', 'rock_07', 'shrub_03', 'shrub_02'].map(load)), shore = rocks(rnd);
+    const rnd = dice(11), ground = terrain(); ground.receiveShadow = true; this.home.add(ground); const [a, b, c, s1, s2, ...faces] = await Promise.all(['namaqualand_boulder_03', 'namaqualand_boulder_05', 'rock_07', 'shrub_03', 'shrub_02', 'rock_face_01', 'rock_face_02', 'namaqualand_cliff_02'].map(load)), shore = rocks(rnd), crag = outcrops(dice(29));
     [a, b, c].forEach((m, i) => { const all = shore[i]; if (all.length) this.home.add(scatter(m, all, 0x9a918c)); });
-    const bush: Parameters<typeof scatter>[1][] = [[], []], tufts: { x: number; y: number; z: number; size: number }[] = []; for (let n = 0; n < 40000 && tufts.length < 7000; n++) { const near = n % 3 > 0, x = NIGHT ? -20 + rnd() * 140 : near ? FLAT.x1 + rnd() * 70 : -46 + rnd() * 230, z = NIGHT ? -78 - rnd() * 145 : near ? -90 + rnd() * 160 : -80 - rnd() * 90, d = inland(x, z), h = land(x, z); if (d < 5 || h < 0.35 || (x > FLAT.x0 && x < FLAT.x1 && z > FLAT.z0 && z < FLAT.z1) || (x > SHELF.x0 - 0.6 && x < SHELF.x1 + 0.6 && z > SHELF.z0 - 0.6 && z < SHELF.z1 + 0.6) || rough(x / 7, z / 7) < 0.42) continue; if (rnd() < 0.045) bush[n % 2].push({ x, y: h - 0.1, z, size: 0.7 + rnd() * 1.5, turn: rnd() * 6 } as never); else tufts.push({ x, y: h, z, size: 0.35 + rnd() * 0.5 }); }
+    faces.forEach((m, i) => { if (crag[i].length) this.home.add(scatter(m, crag[i], NIGHT ? 0x5d6470 : 0xa79c92)); });
+    const bush: Parameters<typeof scatter>[1][] = [[], []], tufts: { x: number; y: number; z: number; size: number }[] = []; for (let n = 0; n < 40000 && tufts.length < 7000; n++) { const near = n % 3 > 0, x = NIGHT ? -20 + rnd() * 140 : near ? FLAT.x1 + rnd() * 70 : -46 + rnd() * 230, z = NIGHT ? -78 - rnd() * 145 : near ? -90 + rnd() * 160 : -80 - rnd() * 90, d = inland(x, z), h = land(x, z); if (d < 5 || h < 0.35 || levelled(x, z, 0.6) || Math.abs(land(x + 1.5, z) - h) + Math.abs(land(x, z + 1.5) - h) > 1.3 || rough(x / 7, z / 7) < 0.42) continue; if (rnd() < 0.045) bush[n % 2].push({ x, y: h - 0.1, z, size: 0.7 + rnd() * 1.5, turn: rnd() * 6 } as never); else tufts.push({ x, y: h, z, size: 0.35 + rnd() * 0.5 }); }
     this.home.add(scatter(s1, bush[0], NIGHT ? 0x3a4148 : 0x8f8a63), scatter(s2, bush[1], NIGHT ? 0x3a4148 : 0x8a8a68), grass(tufts, this.time));
   }
   private salt() {

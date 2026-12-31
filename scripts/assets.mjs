@@ -35,7 +35,7 @@ mkdirSync(OUT + 'tex', { recursive: true }); mkdirSync(OUT + 'snd', { recursive:
 // Poly Haven models (CC0): [id, texture size, share of the triangles kept]
 const props = [['service_pistol', 1024, 0.7], ['ammo_box', 512, 1], ['old_military_crate', 512, 0.6], ['wooden_military_crate', 512, 0.3], ['wooden_crate_02', 512, 1], ['barrel_03', 512, 1], ['metal_jerrycan_green', 512, 0.4], ['vintage_radio_transceiver', 512, 0.25], ['concrete_road_barrier_02', 512, 0.06], ['propane_tank', 512, 1],
   // the coast and what grows on it
-  ['namaqualand_boulder_03', 1024, 0.006, 0.08], ['namaqualand_boulder_05', 1024, 0.006, 0.08], ['rock_07', 512, 0.025, 0.08], ['shrub_03', 512, 0.08, 0.5], ['shrub_02', 512, 0.03, 0.5], ['covered_car', 1024, 0.6], ['utility_box_02', 512, 0.6], ['painted_wooden_bench', 512, 1],
+  ['namaqualand_boulder_03', 1024, 0.006, 0.08], ['namaqualand_boulder_05', 1024, 0.006, 0.08], ['rock_07', 512, 0.025, 0.08], ['shrub_03', 512, 0.08, 0.5], ['shrub_02', 512, 0.03, 0.5], ['covered_car', 1024, 0.6], ['utility_box_02', 512, 0.6], ['painted_wooden_bench', 512, 1], ['rock_face_01', 1024, 0.12, 0.03], ['rock_face_02', 1024, 0.09, 0.03], ['namaqualand_cliff_02', 1024, 0.007, 0.08],
   // what fills the rooms
   ['old_bed_frame', 512, 0.06, 0.03], ['painted_wooden_nightstand', 512, 1], ['painted_wooden_chair_01', 512, 1], ['painted_wooden_table', 512, 1], ['painted_wooden_cabinet', 512, 1], ['painted_wooden_shelves', 512, 1], ['painted_wooden_stool', 512, 1], ['wall_clock', 256, 0.4], ['metal_office_desk', 512, 0.4], ['desk_lamp_arm_01', 256, 0.12, 0.02], ['drawer_cabinet', 512, 0.12, 0.02], ['metal_stool_02', 256, 0.4], ['binder_notebook', 256, 0.12, 0.02], ['clipboard', 256, 0.4], ['Television_01', 512, 1],
   ['steel_frame_shelves_01', 512, 0.8], ['worn_metal_rack', 512, 0.6], ['tool_cart', 512, 0.12, 0.02], ['metal_tool_chest', 512, 0.25, 0.02], ['metal_toolbox', 256, 0.2, 0.02], ['portable_generator', 512, 0.2, 0.02], ['power_box_01', 512, 0.2, 0.02], ['korean_fire_extinguisher_01', 256, 0.25, 0.02], ['hand_truck', 512, 0.25, 0.02], ['cardboard_box_01', 512, 0.12, 0.02], ['plastic_crate_02', 256, 0.6, 0.02], ['cement_bag', 512, 1], ['barrel_stove', 512, 0.3, 0.02], ['old_tyre', 256, 0.6],
@@ -47,12 +47,14 @@ await pool(props, 3, async ([id, tex, ratio, error]) => {
   await pack(await io.read(main), to, { tex, ratio, error });
 });
 // Poly Haven surfaces (CC0): colour, normal and packed occlusion/roughness/metal
-const surfaces = ['damp_sand', 'coast_sand_rocks_02', 'concrete_wall_004', 'concrete_floor_worn_001', 'worn_corrugated_iron', 'weathered_brown_planks', 'rusty_metal_02', 'plastered_wall_04', 'gravel_floor_02', 'rustic_stone_wall_02', 'snow_02', 'withered_grass', 'rock_face_03', 'clay_roof_tiles_02', 'white_rough_plaster', 'rough_plaster_broken', 'asphalt_02', 'plank_flooring_02'];
+/** Seen from very near all the time: twice the resolution. */
+const SHARP = new Set(['gravel_floor_02', 'white_rough_plaster', 'concrete_wall_004', 'weathered_brown_planks', 'rough_plaster_broken']);
+const surfaces = ['damp_sand', 'coast_sand_rocks_02', 'concrete_wall_004', 'concrete_floor_worn_001', 'worn_corrugated_iron', 'weathered_brown_planks', 'rusty_metal_02', 'plastered_wall_04', 'gravel_floor_02', 'rustic_stone_wall_02', 'snow_02', 'withered_grass', 'cliff_side', 'rocks_ground_01', 'clay_roof_tiles_02', 'white_rough_plaster', 'rough_plaster_broken', 'asphalt_02', 'plank_flooring_02'];
 await pool(surfaces, 3, async (id) => {
   const f = await files(id);
-  await pool([['Diffuse', 'c'], ['nor_gl', 'n'], ['arm', 'r']], 3, async ([k, s]) => {
+  await pool([['Diffuse', 'c'], ['nor_gl', 'n'], ['arm', 'r']].filter(([, s]) => !(id === 'cliff_side' && s === 'r') && !(id === 'rocks_ground_01' && s !== 'c')), 3, async ([k, s]) => {
     const to = `${OUT}tex/${id}_${s}.webp`; if (existsSync(to) && !force) return;
-    await sharp(await get(f[k]['1k'].jpg.url, `${id}_${s}.jpg`)).resize(s === 'r' ? 512 : 1024).webp({ quality: s === 'n' ? 88 : 80 }).toFile(to); console.log(size(to));
+    const big = SHARP.has(id) && s !== 'r'; await sharp(await get(f[k][big ? '2k' : '1k'].jpg.url, `${id}_${s}${big ? '_2k' : ''}.jpg`)).resize(s === 'r' ? 512 : big ? 2048 : 1024).webp({ quality: s === 'n' ? 88 : 80 }).toFile(to); console.log(size(to));
   });
 });
 // Cloth for the uniforms: only its brightness is used (CC0)
