@@ -1,0 +1,12 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Game } from '../src/sim/game.ts';
+import { glass } from '../src/sim/map.ts';
+import { free, isBroken, mend, move, ray, sees, shatter } from '../src/sim/space.ts';
+const w = glass.findIndex((g) => g.blind === undefined && g.along === 'z' && g.h > 1.2), g = glass[w];
+test('there are windows, real ones and ones only to look at', () => { assert.ok(glass.filter((q) => q.blind === undefined).length >= 8); assert.ok(glass.some((q) => q.blind !== undefined)); });
+test('a guard sees through a whole window', () => assert.ok(sees(g.x - 1.2, g.y + 0.5, g.z, g.x + 1.2, g.y + 0.5, g.z)));
+test('a shot breaks it once, and the bullet flies on', () => { mend(); const from = [g.x - 1.2, g.y + 0.5, g.z] as const, h = ray(...from, 1, 0, 0); assert.ok(h.d > 1.3); assert.deepEqual(shatter(...from, 1, 0, 0, Math.min(h.d, 40)).includes(w), true); assert.ok(isBroken(w)); assert.equal(shatter(...from, 1, 0, 0, 3).length, 0); mend(); });
+test('a shot that stops before it leaves it whole', () => { mend(); assert.deepEqual(shatter(g.x - 1.2, g.y + 0.5, g.z, 1, 0, 0, 0.6), []); });
+test('a crouched body jumps through only when the glass is gone', () => { mend(); const y = g.y + 0.02, run = () => { const b = { x: g.x - 0.8, y, z: g.z, vy: 0, ground: false }; for (let i = 0; i < 12; i++) move(b, 0.12, 0, 1 / 6000, 0.3, 1.05); return b.x; }; assert.ok(free(g.x, y, g.z, 0.3, 1.05)); assert.ok(run() < g.x); shatter(g.x - 1.2, g.y + 0.5, g.z, 1, 0, 0, 2); assert.ok(run() > g.x + 0.3); mend(); });
+test('a new game has every window whole again', () => { shatter(g.x - 1.2, g.y + 0.5, g.z, 1, 0, 0, 2); assert.ok(isBroken(w)); new Game(); assert.ok(!isBroken(w)); });

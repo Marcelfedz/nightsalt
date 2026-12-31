@@ -3,8 +3,8 @@
  * Same map of the island as mission 1, seen from HILL metres higher, so everything below is where it was.
  */
 import { builder, type GuardSpec, type Lamp, type Loot, type Zone } from './build.ts';
-const { B, boxes, roofs, panes, mounds, add, wall, house, windows, container, crate, barrel, barrier } = builder();
-export { boxes, roofs, panes, mounds };
+const { B, glass, boxes, roofs, panes, mounds, add, wall, house, windows, container, crate, barrel, barrier } = builder();
+export { glass, boxes, roofs, panes, mounds };
 export const BOUNDS = { x0: 8, x1: 84, z0: -194, z1: -98 };
 export const LANDING = -105, START = { x: 30, z: -101, yaw: 0 }, SEEDS: [number, number][] = [[30, -101]];
 export const pans: Zone[] = [], inPan = () => false; export const lamps: Lamp[] = [];

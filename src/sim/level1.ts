@@ -3,8 +3,8 @@
  * Metres; y is up; the mission runs from the beach (z = 60) towards the gate (z = -70).
  */
 import { builder, type GuardSpec, type Lamp, type Loot, type Zone } from './build.ts';
-const { boxes, roofs, panes, mounds, add, wall, house, windows, container, mound, crate, barrel, barrier } = builder();
-export { boxes, roofs, panes, mounds };
+const { glass, boxes, roofs, panes, mounds, add, wall, house, windows, container, mound, crate, barrel, barrier } = builder();
+export { glass, boxes, roofs, panes, mounds };
 export const BOUNDS = { x0: -43.6, x1: 57, z0: -76, z1: 61 };
 /** The landing: nobody on patrol looks this far, so there is time to listen to the radio. Noise still gives her away. */
 export const LANDING = 49.4;
