@@ -3,8 +3,8 @@
  * Metres; y is up; the mission runs from the beach (z = 60) towards the gate (z = -70).
  */
 import { builder, type GuardSpec, type Lamp, type Loot, type Zone } from './build.ts';
-const { glass, boxes, roofs, panes, mounds, add, wall, house, windows, container, mound, crate, barrel, barrier } = builder();
-export { glass, boxes, roofs, panes, mounds };
+const { things, rooms, put, fill, glass, boxes, roofs, panes, mounds, add, wall, house, windows, container, mound, crate, barrel, barrier } = builder();
+export { things, rooms, glass, boxes, roofs, panes, mounds };
 export const BOUNDS = { x0: -43.6, x1: 57, z0: -76, z1: 61 };
 /** The landing: nobody on patrol looks this far, so there is time to listen to the radio. Noise still gives her away. */
 export const LANDING = 49.4;
@@ -39,7 +39,7 @@ wall('z', 1.5, -5, 9, 3.6, 'plaster', [[1.6, 1.9, 0, 2.3]], 0.24);
 add(-2, 2, 24.8, 14.8, 0.22, 'concrete', 3.6);
 add(5.5, -5, 1.9, 0.14, 2.3, 'gate', 0, { id: 'backdoor' });
 add(-5, 0.4, 2.6, 2.6, 1.5, 'pump'); add(-9.6, 0.4, 2.6, 2.6, 1.5, 'pump'); add(-12.6, 6.6, 1.2, 1.6, 1.1, 'milcrate'); crate(-3, 5.6); barrel(0.7, 7.9); barrel(0.2, -4.1);
-add(-6.5, -4.6, 2.2, 0.42, 1.9, 'panel', 0, { id: 'panel' }); add(4.4, 5.6, 2.4, 1, 0.9, 'planks'); add(8.9, -3, 1, 2.4, 1.05, 'milcrate'); crate(8.8, 7.8);
+add(-6.5, -4.6, 2.2, 0.42, 1.9, 'panel', 0, { id: 'panel' }); put('metal_office_desk', 4.4, 5.6, 2); put('desk_lamp_arm_01', 3.8, 5.6, 2, 0.71); put('clipboard', 4.7, 5.6, 2, 0.71); add(8.9, -3, 1, 2.4, 1.05, 'milcrate'); crate(8.8, 7.8);
 // what closes the sides of the house
 wall('x', 6, -43.8, -14.1, 3, 'fence', [], 0.12); wall('x', 6, 10.1, 31.6, 3, 'fence', [], 0.12); container(-18, 9.2, 'x', 0x6b7d5a); container(20, 9.4, 'x', 0x8a4a38); barrier(-6, 11, 'x'); barrel(1.2, 10); barrel(1.9, 10.3);
 
@@ -91,3 +91,8 @@ export const ammo: [number, number, number][] = [[-10, 0.3, 39.5], [23, 0, 27], 
 /** Guns lying about. The guards who fall leave theirs too. */
 export const loot: Loot[] = [{ gun: 'longshore', x: 24.6, y: 0.95, z: 29.6, turn: 1.5 }, { gun: 'warden', x: 14.2, y: 1.15, z: -31.6, turn: 0.15 }];
 export const inPan = (x: number, z: number) => pans.some((p) => Math.abs(x - p.x) < p.w / 2 && Math.abs(z - p.z) < p.d / 2);
+
+// ---- what is in the rooms
+fill('work', 1.65, -4.85, 9.85, 8.85, 3.6, guards, [[5.5, -4]], 2); fill('work', -13.85, -4.85, 1.35, 8.85, 3.6, guards, [[-6.25, -3.25], [-2, 6]], 1);
+fill('home', 33.55, 26.55, 38.05, 34.25, 2.9, guards, [], 1); fill('home', 45.75, 36.55, 54.45, 41.05, 3, guards, [], 2); fill('barracks', 45.75, 41.35, 54.45, 45.45, 3, guards, [], 1);
+fill('quay', -42.45, 28.75, -35.75, 38.25, 3.1, guards, [], 1); fill('quay', 18.15, 25.75, 25.85, 33.25, 2.9, guards, [[24.6, 28]], 2); fill('work', 9.15, -51.85, 27.85, -24.15, 5.4, guards, [], 3);

@@ -1,4 +1,5 @@
 /** What a level is made of, and the small vocabulary to write one. Everything is upright boxes in metres; y is up. */
+import { furnisher, type Door } from './rooms.ts';
 export type Skin = 'concrete' | 'plaster' | 'iron' | 'planks' | 'rust' | 'stone' | 'container' | 'salt' | 'fence' | 'crate' | 'milcrate' | 'oldcrate' | 'barrel' | 'barrier' | 'pump' | 'panel' | 'tower' | 'gate' | 'none' | 'white' | 'ochre' | 'slate' | 'car' | 'bench' | 'tyre' | 'utility' | 'tiles' | 'terrace' | 'grate' | 'rail' | 'radio' | 'dish';
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number; skin: Skin; id?: string; tint?: number; /** the renderer skips it: another model covers it */ ghost?: boolean; /** ground: guards walk on it as on the floor */ land?: boolean }
 export interface Zone { x: number; z: number; w: number; d: number }
@@ -10,7 +11,7 @@ export type Way = { x: number; z: number; yaw: number };
 /** A window. Bullets break it and fly on; bodies stop at it while it is whole; eyes go through. `blind` ones have a wall behind and are only looked at. */
 export interface Glass { x: number; y: number; z: number; w: number; h: number; /** the wall runs along */ along: 'x' | 'z'; blind?: number }
 export function builder() {
-  const glass: Glass[] = [];
+  const glass: Glass[] = [], doors: Door[] = [];
   /** Added to every height: set it to the top of a terrace to build on it. */
   const B = { base: 0 }, boxes: Box[] = [];
   const add = (x: number, z: number, w: number, d: number, h: number, skin: Skin, y = 0, more: Partial<Box> = {}) => { const b: Box = { x, y: y + B.base, z, w, h, d, skin, ...more }; boxes.push(b); return b; };
@@ -18,7 +19,7 @@ export function builder() {
 function wall(ax: 'x' | 'z', at: number, from: number, to: number, h: number, skin: Skin, holes: [number, number, number, number][] = [], t = 0.3) {
   const put = (a: number, b: number, y: number, hh: number) => { if (b - a < 0.02 || hh < 0.02) return; if (ax === 'x') add((a + b) / 2, at, b - a, t, hh, skin, y); else add(at, (a + b) / 2, t, b - a, hh, skin, y); };
   let p = from;
-  for (const [c, w, lo, hi] of [...holes].sort((a, b) => a[0] - b[0])) { if (lo > 0.4) glass.push(ax === 'x' ? { x: c, y: lo + B.base, z: at, w, h: hi - lo, along: ax } : { x: at, y: lo + B.base, z: c, w, h: hi - lo, along: ax }); put(p, c - w / 2, 0, h); put(c - w / 2, c + w / 2, 0, lo); put(c - w / 2, c + w / 2, hi, h - hi); p = c + w / 2; }
+  for (const [c, w, lo, hi] of [...holes].sort((a, b) => a[0] - b[0])) { if (lo < 0.4 && w < 3.7) doors.push(ax === 'x' ? { x: c, z: at, w, along: ax } : { x: at, z: c, w, along: ax }); if (lo > 0.4) glass.push(ax === 'x' ? { x: c, y: lo + B.base, z: at, w, h: hi - lo, along: ax } : { x: at, y: lo + B.base, z: c, w, h: hi - lo, along: ax }); put(p, c - w / 2, 0, h); put(c - w / 2, c + w / 2, 0, lo); put(c - w / 2, c + w / 2, hi, h - hi); p = c + w / 2; }
   put(p, to, 0, h);
 }
 /** Gabled roofs, windows and doors that are only looked at. `lit` windows have somebody's lamp behind them. */
@@ -38,5 +39,6 @@ const crate = (x: number, z: number, y = 0) => add(x, z, 1.1, 1.1, 1.1, 'crate',
 const barrel = (x: number, z: number) => add(x, z, 0.62, 0.62, 0.92, 'barrel');
 const barrier = (x: number, z: number, along: 'x' | 'z') => add(x, z, along === 'x' ? 3 : 0.62, along === 'x' ? 0.62 : 3, 1.02, 'barrier');
 
-  return { B, glass, boxes, roofs, panes, mounds, add, wall, house, windows, container, mound, crate, barrel, barrier };
+  const { things, rooms, put, fill } = furnisher(boxes, doors, glass, () => B.base);
+  return { B, things, rooms, put, fill, glass, boxes, roofs, panes, mounds, add, wall, house, windows, container, mound, crate, barrel, barrier };
 }
