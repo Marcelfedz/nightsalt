@@ -85,6 +85,7 @@ export class Sound {
       case 'call': for (let k = 0; k < 5; k++) this.puff(1500 + k * 420, 3, 0.3, 0.12, null, k * 0.22); this.tone(1050, 0.12, 0.05, null, 0.1); this.tone(1050, 0.12, 0.05, null, 0.4); break;
       case 'crane': this.clip('fx_gate', 1, null, 0.3, 0.8); this.tone(44, 3.4, 0.3, null, 0.2, 'sawtooth', 62); break;
       case 'blackout': this.clip('fx_breaker', 1, null, 0.6); this.tone(92, 2.6, 0.4, null, 0.1, 'sawtooth', 24); break;
+      case 'stop': this.tone(74, 5, 0.3, null, 0, 'sawtooth', 20); this.puff(900, 0.6, 3.2, 0.25, null, 0, 'bandpass', 220); break;
       case 'lamp': this.click(0, 2400, 0.5); break;
       case 'crank': this.clip('fx_crank', 0.75, null, 0.1); break;
       case 'gate': this.clip('fx_gate', 0.9, null, 0.2); break;

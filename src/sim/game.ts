@@ -8,7 +8,7 @@ import { hitGuard, Squad, type Guard, type GuardEvent } from './guard.ts';
 import { forward, GUNS, kick, spread, Weapon, weaponStep, type Cue, type GunId } from './weapon.ts';
 export type V3 = [number, number, number];
 export type Event = (Step & { t: 'move' }) | { t: 'shot'; gun: GunId; from: V3; to: V3; normal: V3; box: Box | null; hit: 'wall' | 'ground' | 'air' | 'guard' } | { t: 'dry' | 'reload' | 'loaded' | 'swap' | Cue; gun: GunId } | { t: 'taken'; gun: GunId } | GuardEvent
-  | { t: 'radio'; line: Line } | { t: 'goal'; text: string } | { t: 'lightOut' | 'checkpoint' | 'gate' | 'power' | 'call' | 'crane' | 'blackout' | 'lamp' | 'won' | 'back' | 'crank' } | { t: 'pickup'; n: number }
+  | { t: 'radio'; line: Line } | { t: 'goal'; text: string } | { t: 'lightOut' | 'checkpoint' | 'gate' | 'power' | 'call' | 'crane' | 'stop' | 'blackout' | 'lamp' | 'won' | 'back' | 'crank' } | { t: 'pickup'; n: number }
   | { t: 'guardHit'; id: string; head: boolean; dead: boolean } | { t: 'hurt'; x: number; z: number } | { t: 'fallen' };
 export class Game {
   player: Player; weapon = new Weapon(); squad: Squad; time = 0; events: Event[] = []; stats = { shots: 0, hits: 0, heads: 0, kills: 0, falls: 0, seen: 0 }; private seed: number;
@@ -68,6 +68,7 @@ export class Game {
     if (s.rests) for (const c of s.rests) if (p.z < c.z && c.from.z < this.save.from.z && !this.squad.fighting) this.checkpoint(c.from);
     if (s.near && !this.saidNear.has(this.stage) && p.z < s.near.z) { this.saidNear.add(this.stage); this.lines.push(...s.near.say); }
     if (s.zone) { const [x0, x1, z0, z1] = s.zone; if (p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) this.finish(); return; }
+    if (s.listen) { if (!this.lines.length && this.time >= this.lineEnd) this.finish(); return; }
     if (s.clear) { if (!this.marks.length) this.finish(); return; }
     if (s.defend) { const was = s.defend.seconds - this.siege; this.siege = Math.max(0, this.siege - dt); const now = s.defend.seconds - this.siege; for (const [at, wave] of s.defend.waves) if (was < at && now >= at) this.send(wave, [s.at.x, s.at.z]); if (this.siege <= 0) this.finish(); return; }
     if (!s.hold) return; if (i.use && this.canUse) { const was = this.hold; this.hold += dt; if (s.hold.loud && Math.floor(was * 2.5) !== Math.floor(this.hold * 2.5)) { this.say({ t: 'crank' }); this.squad.noise(p.x, p.z, 34, this.time, this.rnd, this.say); } } else if (!s.hold.loud) this.hold = 0;

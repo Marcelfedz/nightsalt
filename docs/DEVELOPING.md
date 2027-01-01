@@ -40,3 +40,6 @@ A level is a list of upright boxes: they stop bodies and bullets, and the render
 - Weapons have real looks and invented names; no blood.
 - `node tools/parts.mjs <mission> x:z:yaw` says what each part of a scene costs. Look at what else is using the graphics card first: another game open makes every number useless and can even crash the test tab.
 - `scripts/voices.mjs` writes every recording again even if only one is new: `git checkout -- public/assets/voice` puts the old ones back.
+- Rooms are filled by `fill(kind, x0, z0, x1, z1, height, guards, keep, seed)` at the end of each level. `keep` lists the places that must stay free. Bake again afterwards.
+- `node tools/cost.mjs <mission> x:z:yaw [once]` gives the time of a frame, turning features off one by one. `DIST=folder` measures another build: alternate two builds, never compare with yesterday. Do not cut its output with `head`: the browser stays open and spoils the next run.
+- A model marked as transparent is drawn twice; furniture is made opaque when it loads. No piece of furniture should pass 1,300 triangles, there are a hundred in view.
