@@ -6,11 +6,11 @@ export const slug = (text: string) => text.toLowerCase().replace(/[^a-z]+/g, '-'
 export interface Stage {
   goal: string; at: { x: number; y: number; z: number };
   /** Finished by walking in, by holding E, or by staying alive for a while. */
-  zone?: [x0: number, x1: number, z0: number, z1: number]; hold?: { seconds: number; text: string; reach: number; loud?: boolean }; /** Or when these are down. */ clear?: string[]; defend?: { seconds: number; waves: [second: number, wave: string][] };
+  zone?: [x0: number, x1: number, z0: number, z1: number]; hold?: { seconds: number; text: string; reach: number; loud?: boolean }; /** Or when everything has been said. */ listen?: boolean; /** Or when these are down. */ clear?: string[]; defend?: { seconds: number; waves: [second: number, wave: string][] };
   /** Where to stand for it. The bot goes there. */
   stand: [x: number, z: number];
   /** What it sets off. */
-  then?: { event?: 'lightOut' | 'gate' | 'power' | 'call' | 'crane' | 'blackout' | 'lamp'; open?: string[]; wave?: string; look?: [number, number] };
+  then?: { event?: 'lightOut' | 'gate' | 'power' | 'call' | 'crane' | 'stop' | 'blackout' | 'lamp'; open?: string[]; wave?: string; look?: [number, number] };
   /** Said once when she gets past this line, going north. */
   near?: { z: number; say: Line[] }; /** Places to wake up on the way, saved when nobody is fighting. */ rests?: { z: number; from: Way }[];
   /** No marker on the screen: she does not know the way either. */ blind?: boolean;

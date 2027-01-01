@@ -24,7 +24,8 @@ const get = async (url, to) => {
 const files = async (id) => JSON.parse(readFileSync(await get(`https://api.polyhaven.com/files/${id}`, `${id}.json`), 'utf8'));
 const pool = async (list, n, fn) => { const q = [...list]; await Promise.all(Array.from({ length: n }, async () => { while (q.length) await fn(q.shift()); })); };
 const size = (f) => `${f.replace(OUT, '')} ${(statSync(f).size / 1024).toFixed(0)} KB`;
-async function pack(doc, to, { tex = 1024, ratio = 1, error = 0.004 } = {}) {
+async function pack(doc, to, { tex = 1024, ratio = 1, error = 0.004, most = Infinity } = {}) {
+  const count = doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).reduce((n, p) => n + (p.getIndices()?.getCount() ?? p.getAttribute('POSITION').getCount()) / 3, 0); if (count * ratio > most) { ratio = most / count; error = Math.max(error, 0.035); }
   const steps = [dedup(), prune(), resample()];
   if (ratio < 1) steps.push(weld(), simplify({ simplifier: MeshoptSimplifier, ratio, error }));
   steps.push(textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [tex, tex], quality: 82 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
@@ -37,18 +38,22 @@ const props = [['service_pistol', 1024, 0.7], ['ammo_box', 512, 1], ['old_milita
   // the coast and what grows on it
   ['namaqualand_boulder_03', 1024, 0.006, 0.08], ['namaqualand_boulder_05', 1024, 0.006, 0.08], ['rock_07', 512, 0.025, 0.08], ['shrub_03', 512, 0.08, 0.5], ['shrub_02', 512, 0.03, 0.5], ['covered_car', 1024, 0.6], ['utility_box_02', 512, 0.6], ['painted_wooden_bench', 512, 1], ['rock_face_01', 1024, 0.12, 0.03], ['rock_face_02', 1024, 0.09, 0.03], ['namaqualand_cliff_02', 1024, 0.007, 0.08],
   // what fills the rooms
-  ['old_bed_frame', 512, 0.06, 0.03], ['painted_wooden_nightstand', 512, 1], ['painted_wooden_chair_01', 512, 1], ['painted_wooden_table', 512, 1], ['painted_wooden_cabinet', 512, 1], ['painted_wooden_shelves', 512, 1], ['painted_wooden_stool', 512, 1], ['wall_clock', 256, 0.4], ['metal_office_desk', 512, 0.4], ['desk_lamp_arm_01', 256, 0.12, 0.02], ['drawer_cabinet', 512, 0.12, 0.02], ['metal_stool_02', 256, 0.4], ['binder_notebook', 256, 0.12, 0.02], ['clipboard', 256, 0.4], ['Television_01', 512, 1],
-  ['steel_frame_shelves_01', 512, 0.8], ['worn_metal_rack', 512, 0.6], ['tool_cart', 512, 0.12, 0.02], ['metal_tool_chest', 512, 0.25, 0.02], ['metal_toolbox', 256, 0.2, 0.02], ['portable_generator', 512, 0.2, 0.02], ['power_box_01', 512, 0.2, 0.02], ['korean_fire_extinguisher_01', 256, 0.25, 0.02], ['hand_truck', 512, 0.25, 0.02], ['cardboard_box_01', 512, 0.12, 0.02], ['plastic_crate_02', 256, 0.6, 0.02], ['cement_bag', 512, 1], ['barrel_stove', 512, 0.3, 0.02], ['old_tyre', 256, 0.6],
-  ['pot_enamel_01', 256, 0.2, 0.02], ['vintage_electric_kettle', 256, 0.15, 0.02], ['vintage_oil_lamp', 256, 0.4], ['hanging_picture_frame_01', 512, 0.5], ['wicker_basket_01', 256, 0.12, 0.03], ['wooden_bucket_01', 256, 0.5], ['sofa_02', 512, 0.8], ['wooden_ladder', 512, 0.4], ['lifebuoy', 256, 0.25, 0.02], ['life_jacket', 256, 0.4, 0.02], ['hanging_industrial_lamp', 256, 0.25, 0.02], ['wooden_bookshelf_worn', 512, 0.4], ['industrial_wall_lamp', 256, 0.6], ['plastic_bottle_gallon', 256, 0.12, 0.02]];
+  ['old_bed_frame', 512, 0.06, 0.03], ['painted_wooden_nightstand', 256, 1], ['painted_wooden_chair_01', 256, 1], ['painted_wooden_table', 512, 1], ['painted_wooden_cabinet', 512, 1], ['painted_wooden_shelves', 256, 1], ['painted_wooden_stool', 256, 1], ['wall_clock', 256, 0.4], ['metal_office_desk', 512, 0.4], ['desk_lamp_arm_01', 256, 0.12, 0.02], ['drawer_cabinet', 512, 0.12, 0.02], ['metal_stool_02', 256, 0.4], ['binder_notebook', 256, 0.12, 0.02], ['clipboard', 256, 0.4], ['Television_01', 256, 1],
+  ['steel_frame_shelves_01', 512, 0.8], ['worn_metal_rack', 256, 0.6], ['tool_cart', 512, 0.12, 0.02], ['metal_tool_chest', 256, 0.25, 0.02], ['metal_toolbox', 256, 0.2, 0.02], ['portable_generator', 256, 0.2, 0.02], ['power_box_01', 256, 0.2, 0.02], ['korean_fire_extinguisher_01', 256, 0.25, 0.02], ['hand_truck', 256, 0.25, 0.02], ['cardboard_box_01', 512, 0.12, 0.02], ['plastic_crate_02', 256, 0.6, 0.02], ['cement_bag', 256, 1], ['barrel_stove', 256, 0.3, 0.02], ['old_tyre', 256, 0.6],
+  ['pot_enamel_01', 256, 0.2, 0.02], ['vintage_electric_kettle', 256, 0.15, 0.02], ['vintage_oil_lamp', 256, 0.4], ['hanging_picture_frame_01', 256, 0.5], ['wicker_basket_01', 256, 0.12, 0.03], ['wooden_bucket_01', 256, 0.5], ['sofa_02', 512, 0.8], ['wooden_ladder', 256, 0.4], ['lifebuoy', 256, 0.25, 0.02], ['life_jacket', 256, 0.4, 0.02], ['hanging_industrial_lamp', 256, 0.25, 0.02], ['wooden_bookshelf_worn', 512, 0.4], ['industrial_wall_lamp', 256, 0.6], ['plastic_bottle_gallon', 256, 0.12, 0.02]];
+/** Seen many at a time. */
+const LIGHT = { wooden_crate_02: 1100, wooden_military_crate: 1500, old_military_crate: 1500, barrel_03: 800, concrete_road_barrier_02: 1000, rock_face_01: 1300, rock_face_02: 1300, namaqualand_cliff_02: 1300 };
+/** What fills the rooms: there are a hundred of them in view, so none may be heavy. */
+const indoors = new Set(props.slice(props.findIndex(([id]) => id === 'old_bed_frame')).map(([id]) => id));
 await pool(props, 3, async ([id, tex, ratio, error]) => {
   const to = `${OUT}${id}.glb`; if (existsSync(to) && !force) return;
   const g = (await files(id)).gltf['1k'].gltf, main = await get(g.url, `${id}/${id}.gltf`);
   await pool(Object.entries(g.include), 3, ([p, v]) => get(v.url, `${id}/${p}`));
-  await pack(await io.read(main), to, { tex, ratio, error });
+  await pack(await io.read(main), to, { tex, ratio, error, most: indoors.has(id) ? 1300 : LIGHT[id] ?? Infinity });
 });
 // Poly Haven surfaces (CC0): colour, normal and packed occlusion/roughness/metal
 /** Seen from very near all the time: twice the resolution. */
-const SHARP = new Set(['gravel_floor_02', 'white_rough_plaster', 'concrete_wall_004', 'weathered_brown_planks', 'rough_plaster_broken']);
+const SHARP = new Set(['gravel_floor_02', 'white_rough_plaster', 'concrete_wall_004']);
 const surfaces = ['damp_sand', 'coast_sand_rocks_02', 'concrete_wall_004', 'concrete_floor_worn_001', 'worn_corrugated_iron', 'weathered_brown_planks', 'rusty_metal_02', 'plastered_wall_04', 'gravel_floor_02', 'rustic_stone_wall_02', 'snow_02', 'withered_grass', 'cliff_side', 'rocks_ground_01', 'clay_roof_tiles_02', 'white_rough_plaster', 'rough_plaster_broken', 'asphalt_02', 'plank_flooring_02'];
 await pool(surfaces, 3, async (id) => {
   const f = await files(id);

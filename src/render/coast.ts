@@ -2,7 +2,7 @@
 import { MISSION } from '../sim/map.ts';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { FLAT, inland, land, levelled, PORT, rough, SEA } from '../sim/land.ts';
+import { FLAT, inland, land, levelled, PORT, POWER, rough, SHELF, SEA } from '../sim/land.ts';
 import { NOISE, patch, swap } from './patch.ts';
 const tex = new THREE.TextureLoader(), get = (n: string, colour = false) => { const t = tex.load(`assets/tex/${n}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
 /** Repeats exactly, so the coast is the same every time. */
@@ -12,7 +12,7 @@ export function dice(seed: number) { return () => { let t = (seed += 0x6d2b79f5)
 export function terrain() {
   const NX = 250, NZ = 300, warp = (u: number, near: number, far: number) => Math.sign(u) * (near * Math.abs(u) + far * Math.abs(u) ** 3.2), pos: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const x = 8 + warp(i / NX * 2 - 1, 130, 190), z = -6 + warp(j / NZ * 2 - 1, 130, 300); pos.push(x, land(x, z), z); uv.push(x / 5, z / 5); }
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1, mx = (pos[a * 3] + pos[d * 3]) / 2, mz = (pos[a * 3 + 2] + pos[d * 3 + 2]) / 2; if (mx > FLAT.x0 + 3 && mx < FLAT.x1 - 3 && mz > FLAT.z0 + 3 && mz < FLAT.z1 - 3) continue; if (mx > PORT.x0 + 3 && mx < PORT.x1 - 3 && mz > PORT.z0 + 3 && mz < PORT.z1 - 3) continue; idx.push(a, c, b, b, c, d); }
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1, mx = (pos[a * 3] + pos[d * 3]) / 2, mz = (pos[a * 3 + 2] + pos[d * 3 + 2]) / 2; if (mx > FLAT.x0 + 3 && mx < FLAT.x1 - 3 && mz > FLAT.z0 + 3 && mz < FLAT.z1 - 3) continue; if ([PORT, SHELF, POWER].some((f) => mx > f.x0 + 4 && mx < f.x1 - 4 && mz > f.z0 + 4 && mz < f.z1 - 4)) continue; /* never under a floor */ idx.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   const sand = { c: get('damp_sand_c', true), n: get('damp_sand_n') }, rock = { c: get('cliff_side_c', true), n: get('cliff_side_n') }, scree = get('rocks_ground_01_c', true), m = new THREE.MeshStandardMaterial({ color: MISSION === 2 ? 0x66728a : 0xffffff, map: get('withered_grass_c', true), normalMap: get('withered_grass_n'), roughness: 0.95, metalness: 0 });
   patch(m, { key: 'terrain', run: (s) => { Object.assign(s.uniforms, { sandC: { value: sand.c }, sandN: { value: sand.n }, rockC: { value: rock.c }, rockN: { value: rock.n }, screeC: { value: scree } });
