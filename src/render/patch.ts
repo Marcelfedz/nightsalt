@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { AO, AO_FILE } from '../sim/aogrid.ts';
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
-import { MISSION } from '../sim/map.ts';
+import { look } from '../sim/map.ts';
 export interface Patch { key: string; run: (s: Shader) => void }
 export const swap = (code: string, chunk: string, extra: string, where: 'after' | 'before' | 'instead' = 'after') => { const c = `#include <${chunk}>`; if (!code.includes(c)) throw new Error(`no ${chunk} in the shader`); return code.replace(c, where === 'after' ? `${c}\n${extra}` : where === 'before' ? `${extra}\n${c}` : extra); };
 export function patch<M extends THREE.Material>(m: M, ...add: Patch[]) {
@@ -23,7 +23,7 @@ export const weave = (map: THREE.Texture, scale: number, bump: number): Patch =>
 const WHERE = 'mat3 toWorld = transpose(mat3(viewMatrix)); vec3 atW = cameraPosition - toWorld * vViewPosition, upW = normalize(toWorld * normal);';
 /** Baked sky visibility (scripts/bake.mjs): how much of the ambient light reaches each place. */
 /** A spot under the open sky, to compare with. */
-const OPEN = MISSION === 2 ? [44, 2, -108] : [0, 1, -20];
+const OPEN = look.open;
 export class Sky {
   map = { value: null as THREE.Data3DTexture | null }; open = 1; private data!: Uint8Array;
   async load() {

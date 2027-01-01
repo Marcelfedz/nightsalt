@@ -7,16 +7,18 @@ import { aged, detail, NOISE, patch, Sky, softShadows, swap, wet } from './patch
 import { rowboat, trawler } from './boats.ts';
 import { FLOAT, MOORED, town } from './town.ts';
 import { dice, grass, outcrops, rocks, scatter, Sea, terrain } from './coast.ts';
-import { FAR_MAST, FLAT, HILL, inland, land, levelled, rough } from '../sim/land.ts';
+import { FAR_MAST, FLAT, HILL, inland, land, levelled, PORT, rough, SEA } from '../sim/land.ts';
 import { sees } from '../sim/space.ts';
 import type { Lamp } from '../sim/build.ts';
-import { boxes, glass, rooms, things, island, lamps, MISSION, panes, roofs, type Box, type Skin } from '../sim/map.ts';
+import { boxes, glass, rooms, things, island, lamps, look, MISSION, panes, roofs, type Box, type Skin } from '../sim/map.ts';
+import { freighter, port, sign, strut, tint } from './places.ts';
+import { cranes } from '../sim/level3.ts';
 import { Panes } from './glass.ts';
 import { Rooms, shell } from './rooms.ts';
 import { MAST } from '../sim/level2.ts';
 
 /** The second mission happens by moonlight. */
-export const NIGHT = MISSION === 2;
+export const NIGHT = look.night;
 export const SUN = (NIGHT ? new THREE.Vector3(-0.62, 0.34, 0.74) : new THREE.Vector3(-0.66, 0.3, -0.72)).normalize();
 /** How many lamps really light the scene at once. */
 export const LAMPS = 2;
@@ -76,7 +78,7 @@ export class World {
     for (let i = 0; i < LAMPS; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.7); this.lights.push(l); s.add(l); }
     // the lamp that lights the player casts shadows too, so a guard in the doorway throws his across the floor
     const lamp = this.lights[0]; lamp.castShadow = true; lamp.shadow.mapSize.setScalar(512); lamp.shadow.camera.near = 0.15; lamp.shadow.bias = -0.004; lamp.shadow.normalBias = 0.03; lamp.shadow.radius = 3; lamp.shadow.needsUpdate = this.sun.shadow.needsUpdate = true; lamp.shadow.autoUpdate = this.sun.shadow.autoUpdate = false;
-    if (NIGHT) { this.home = new THREE.Group(); this.home.position.y = -HILL; s.add(this.home); this.lightOn = false; }
+    if (NIGHT) { this.home = new THREE.Group(); this.home.position.y = -look.up; s.add(this.home); this.lightOn = false; }
     this.ground(); this.boxes(island); this.props(props, island.boxes); if (!NIGHT) this.landing(); this.moored(); await this.coast(load); this.hung = await this.inside.build(load, things, rooms, lamps); s.add(this.inside.group); this.salt(); this.towers(); this.far(); if (NIGHT) { this.distant(); this.home = s; this.lightOn = true; this.station(); this.boxes({ boxes, roofs, panes, lamps, glass }); this.props(props, boxes); } this.lamps();
   }
   /** Once everything is in the scene: every lit material learns how much sky it sees. */
@@ -122,6 +124,7 @@ export class World {
     const lots = new Map<string, [Skin, THREE.BufferGeometry[]]>(), put = (k: Skin, ...list: THREE.BufferGeometry[]) => { for (const g of list) { const p = g.attributes.position, key = `${k} ${Math.floor((p.getX(0) + 200) / CELL)} ${Math.floor((p.getZ(0) + 200) / CELL)}`, lot = lots.get(key); if (lot) lot[1].push(g); else lots.set(key, [k, [g]]); } };
     for (const b of level.boxes) {
       if (b.ghost) continue; const { x, y, z, w, h, d } = b, top = y + h;
+      if (b.id === 'stack') { this.hanging(b, mats); continue; }
       if (b.skin === 'container') {
         const t = b.tint!, k = new THREE.Color(t).multiplyScalar(0.7).getHex(); put('container', boxGeo({ x, y: y + 0.06, z, w: w - 0.1, h: h - 0.12, d: d - 0.1 }, 2.2, t));
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) put('rust', bar(x + sx * (w / 2 - 0.07), y, z + sz * (d / 2 - 0.07), 0.14, h, 0.14, k));
@@ -149,6 +152,8 @@ export class World {
     for (const [k, g] of lots.values()) this.mesh(g, mats[k]![0]);
   }
 
+  /** The container that crane nine lifts, with its slings. */
+  private hanging(b: Box, mats: Partial<Record<Skin, [THREE.Material, number]>>) { const m = new THREE.Group(), { x, y, z, w, h, d } = b; this.mesh(boxGeo({ x, y: y + 0.06, z, w: w - 0.1, h: h - 0.12, d: d - 0.1 }, 2.2, b.tint), mats.container![0], true, m); const f: THREE.BufferGeometry[] = []; for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.push(bar(x + sx * (w / 2 - 0.07), y, z + sz * (d / 2 - 0.07), 0.14, h, 0.14, 0x8a6424), strut([x + sx * (w / 2 - 0.1), y + h, z + sz * (d / 2 - 0.1)], [x, y + h + 3, z], 0.022, 0x33363a)); f.push(strut([x, y + h + 3, z], [x, y + h + 16, z], 0.03, 0x33363a)); this.mesh(f, mats.rust![0], true, m); this.home.add(m); this.doors.set(b.id!, m); }
   /** Mara's boat, pulled up on the sand where the mission starts. */
   private landing() { const o = this.mesh(rowboat(), surface('weathered_brown_planks', { color: 0xffffff, metalness: 0, side: THREE.DoubleSide })); o.position.set(-0.4, 0.03, 59.3); o.rotation.set(0.05, 0.5, 0.13); }
   /** Boats at the quay. They ride the swell. */
@@ -167,7 +172,7 @@ export class World {
     const rnd = dice(11), ground = terrain(); ground.receiveShadow = true; this.home.add(ground); const [a, b, c, s1, s2, ...faces] = await Promise.all(['namaqualand_boulder_03', 'namaqualand_boulder_05', 'rock_07', 'shrub_03', 'shrub_02', 'rock_face_01', 'rock_face_02', 'namaqualand_cliff_02'].map(load)), shore = rocks(rnd), crag = outcrops(dice(29));
     [a, b, c].forEach((m, i) => { const all = shore[i]; if (all.length) this.home.add(scatter(m, all, 0x9a918c)); });
     faces.forEach((m, i) => { if (crag[i].length) this.home.add(scatter(m, crag[i], NIGHT ? 0x5d6470 : 0xa79c92)); });
-    const bush: Parameters<typeof scatter>[1][] = [[], []], tufts: { x: number; y: number; z: number; size: number }[] = []; for (let n = 0; n < 40000 && tufts.length < 7000; n++) { const near = n % 3 > 0, x = NIGHT ? -20 + rnd() * 140 : near ? FLAT.x1 + rnd() * 70 : -46 + rnd() * 230, z = NIGHT ? -78 - rnd() * 145 : near ? -90 + rnd() * 160 : -80 - rnd() * 90, d = inland(x, z), h = land(x, z); if (d < 5 || h < 0.35 || levelled(x, z, 0.6) || Math.abs(land(x + 1.5, z) - h) + Math.abs(land(x, z + 1.5) - h) > 1.3 || rough(x / 7, z / 7) < 0.42) continue; if (rnd() < 0.045) bush[n % 2].push({ x, y: h - 0.1, z, size: 0.7 + rnd() * 1.5, turn: rnd() * 6 } as never); else tufts.push({ x, y: h, z, size: 0.35 + rnd() * 0.5 }); }
+    const bush: Parameters<typeof scatter>[1][] = [[], []], tufts: { x: number; y: number; z: number; size: number }[] = []; for (let n = 0; n < 40000 && tufts.length < 7000; n++) { const near = n % 3 > 0, x = MISSION === 3 ? -34 + rnd() * 90 : NIGHT ? -20 + rnd() * 140 : near ? FLAT.x1 + rnd() * 70 : -46 + rnd() * 230, z = NIGHT ? -78 - rnd() * 145 : near ? -90 + rnd() * 160 : -80 - rnd() * 90, d = inland(x, z), h = land(x, z); if (d < 5 || h < 0.35 || levelled(x, z, 0.6) || Math.abs(land(x + 1.5, z) - h) + Math.abs(land(x, z + 1.5) - h) > 1.3 || rough(x / 7, z / 7) < 0.42) continue; if (rnd() < 0.045) bush[n % 2].push({ x, y: h - 0.1, z, size: 0.7 + rnd() * 1.5, turn: rnd() * 6 } as never); else tufts.push({ x, y: h, z, size: 0.35 + rnd() * 0.5 }); }
     this.home.add(scatter(s1, bush[0], NIGHT ? 0x3a4148 : 0x8f8a63), scatter(s2, bush[1], NIGHT ? 0x3a4148 : 0x8a8a68), grass(tufts, this.time));
   }
   private salt() {
@@ -195,7 +200,7 @@ export class World {
     this.mesh([hill(-118, -205, 34, 13, 7)], rock, false);
     const g: THREE.BufferGeometry[] = [], cyl = (r1: number, r0: number, h: number, y: number) => g.push(new THREE.CylinderGeometry(r1, r0, h, 24).translate(-118, y + h / 2, -205)); cyl(3.1, 4.6, 30, 11); cyl(4.3, 4.3, 0.7, 41); cyl(2.2, 2.2, 4.4, 41.7); cyl(0.3, 2.9, 2.6, 46.1); this.mesh(g, new THREE.MeshStandardMaterial({ color: 0xb8aeb0, roughness: 0.8 }), false);
     const keeper = new THREE.Group(); keeper.position.set(-118, 44, -205); keeper.add(this.sprite(0xffe2a8, 46)); for (const r of [0, Math.PI]) { const b = this.beam(260, 15, 0xffdca0, 0.3); b.rotation.y = r; keeper.add(b); } this.home.add(keeper); this.beams.push(keeper);
-    if (!NIGHT) { this.mesh(this.lattice(FAR_MAST.x, HILL + 3.4, FAR_MAST.z, 5, 1.2, 44, 10), rock, false); const red = this.sprite(0xff3a22, 9); red.position.set(FAR_MAST.x, HILL + 48, FAR_MAST.z); this.scene.add(red); this.glows.push({ s: red, i: -1 }); }
+    if (MISSION !== 2) { this.mesh(this.lattice(FAR_MAST.x, HILL + 3.4, FAR_MAST.z, 5, 1.2, 44, 10), rock, false); const red = this.sprite(0xff3a22, 9); red.position.set(FAR_MAST.x, HILL + 48, FAR_MAST.z); if (!NIGHT) { this.scene.add(red); this.glows.push({ s: red, i: -1 }); } }
   }
   /** The lamps of the salt works and the village, seen from above. */
   private cold = new THREE.MeshBasicMaterial({ color: 0x23262b });
@@ -206,25 +211,36 @@ export class World {
     for (const l of island.lamps) { const s = this.sprite(l.color, 3.4); s.position.set(l.x, l.y, l.z); this.home.add(s); } }
   /** The radio hill: ground, mast, dishes and the light that has to go. */
   private station() {
+    if (MISSION === 3) { this.quays(); return; }
     const flat = (x: number, z: number, w: number, d: number, y: number) => { const g = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, p.getX(i) / 5, p.getZ(i) / 5); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3)); return g; };
     this.mesh([flat(46, -107.6, 78, 20.8, 0.002), flat(46, -130, 78, 24, 1.802), flat(46, -168.6, 78, 53.2, 3.602)], this.patchy(surface('gravel_floor_02', { color: 0x8f8886, metalness: 0, roughness: 1, normalScale: new THREE.Vector2(0.6, 0.6) })), false);
     const floor = patch(surface('concrete_floor_worn_001', { color: 0x9c9a9b }), wet(0.35)); this.mesh([flat(18, -132.7, 10.6, 11.2, 1.815), flat(34.5, -158.1, 13.6, 12.8, 3.615)], floor, false); this.mesh(flat(63, -133, 13.8, 11, 1.815), surface('plank_flooring_02', { color: 0x77706c, metalness: 0 }), false);
     const steel = surface('rusty_metal_02', { color: 0x9aa0a6 }); this.mesh(this.lattice(MAST.x, 4.3, MAST.z, 3.6, 1.1, 44, 12), steel); const red = this.sprite(0xff3a22, 7); red.position.set(MAST.x, 48.6, MAST.z); this.scene.add(red); this.glows.push({ s: red, i: -1 }); const low = this.sprite(0xff3a22, 3.2); low.position.set(MAST.x - 1.6, 12.4, MAST.z + 2.6); this.scene.add(low); this.glows.push({ s: low, i: -1 });
   }
+  /** The port: its floor, its freighter and the numbers on the cranes. */
+  private quays() {
+    const flat = (x: number, z: number, w: number, d: number, y: number, s = 5) => { const g = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, p.getX(i) / s, p.getZ(i) / s); return tint(g, 0xffffff); };
+    this.mesh(flat(-50, -146, 72.6, 92.6, 0.002, 4), patch(surface('concrete_floor_worn_001', { color: 0x8d8b8c }), wet(0.62)), false); this.mesh([flat(-54, -112.6, 60, 5.4, 0.008), flat(-49, -134, 6, 38, 0.007), flat(-68.6, -156, 5, 24, 0.007)], patch(surface('asphalt_02', { color: 0x8b888c }), wet(0.55)), false);
+    const paint = new THREE.MeshStandardMaterial({ color: 0xb9a35a, roughness: 0.9, transparent: true, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2 }), lines: THREE.BufferGeometry[] = []; for (let z = -188; z < -104; z += 4) lines.push(flat(-83.4, z, 0.16, 2.6, 0.012)); for (let x = -82; x < -26; x += 5) lines.push(flat(x, -115.6, 3, 0.14, 0.012), flat(x, -109.6, 3, 0.14, 0.012)); this.mesh(lines, paint, false);
+    this.mesh([flat(-24, -114, 7.8, 7.8, 0.015, 2)], surface('plank_flooring_02', { color: 0x77706c, metalness: 0 }), false); this.mesh([flat(-44, -147.5, 11.8, 10.8, 0.015, 2)], surface('plank_flooring_02', { color: 0x8a7f78, metalness: 0 }), false);
+    const ship = freighter(patch(surface('rusty_metal_02', { color: 0x7d4038 }), wet(0.2)), surface('worn_corrugated_iron', { color: 0xb9bcc0, metalness: 0.1 }), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.3, 0.6) }), new THREE.MeshStandardMaterial({ color: 0x14181d, roughness: 0.1 })); ship.rotation.y = -Math.PI / 2; ship.position.set(PORT.x0 - 7.6, SEA, -150); this.scene.add(ship);
+    for (const [t, side] of [['HALDEN GREY II', 1]] as const) { const o = sign(t, 14, 1.5); o.position.set(12, 3.2, side * 6.24); ship.add(o); } for (const c of cranes) for (const [dx, turn] of [[-1.17, Math.PI / 2], [-4.03, -Math.PI / 2]]) { const o = sign(String(c.n), 1.9, 2.1, '#1b1c1e'); o.position.set(c.x + dx, 9.4, c.z); o.rotation.y = turn; this.scene.add(o); }
+    for (const c of cranes) { const o = sign(String(c.n), 2, 2.2, '#1b1c1e'); o.position.set(c.x - 2.6, 9.4, c.z + 1.53); this.scene.add(o); const red = this.sprite(0xff3a22, 2.4); red.position.set(c.x, 18.6, c.z); this.scene.add(red); this.glows.push({ s: red, i: -2 }); }
+  }
   /** Dishes on their stands, guy wires and cables. */
   private extras(put: (k: Skin, ...g: THREE.BufferGeometry[]) => void) {
-    const tint = (g: THREE.BufferGeometry, c: number) => { const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+    if (MISSION === 3) { port({ put, bar }); return; }
     boxes.filter((b) => b.skin === 'dish').forEach((b, i) => { const shell = new THREE.SphereGeometry(3.1, 26, 9, 0, Math.PI * 2, 0, 0.62), back = shell.clone(); back.scale(1, 1, 1); const ix = back.index!.array as Uint16Array; for (let k = 0; k < ix.length; k += 3) [ix[k], ix[k + 1]] = [ix[k + 1], ix[k]]; back.computeVertexNormals(); for (const g of [shell, back]) put('concrete', tint(g.translate(0, -3.1, 0).rotateX(Math.PI).rotateX(0.75).rotateY(i * 1.9 + 0.6).translate(b.x, b.y + 2.2, b.z), 0xe4e6ea)); put('rust', tint(new THREE.CylinderGeometry(0.16, 0.3, 2.3, 10).translate(b.x, b.y + 1.15, b.z), 0x8d9398), bar(b.x, b.y, b.z, 1.5, 0.35, 1.5, 0x9a9a9a)); });
     for (const [dx, dz] of [[17, 14], [-19, 13], [16, -17], [-18, -18]]) for (const h of [22, 40]) { const a = new THREE.Vector3(MAST.x, 4.3 + h, MAST.z), b = new THREE.Vector3(MAST.x + dx, 3.7, MAST.z + dz), l = a.distanceTo(b); put('rust', tint(new THREE.CylinderGeometry(0.025, 0.025, l, 5).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), 0x55595e)); if (h === 22) put('concrete', bar(b.x, 3.6, b.z, 0.8, 0.5, 0.8)); }
   }
   private lamps() { const bulbs: THREE.BufferGeometry[] = [], cold: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = []; lamps.forEach((l, i) => { (l.group === 'power' ? cold : bulbs).push(new THREE.SphereGeometry(0.08, 10, 8).translate(l.x, l.y + 0.12, l.z)); if (!this.hung.includes(l)) caps.push(new THREE.ConeGeometry(0.26, 0.2, 16, 1, true).translate(l.x, l.y + 0.26, l.z)); const s = this.sprite(l.color, 1.5); s.position.set(l.x, l.y + 0.08, l.z); this.scene.add(s); this.glows.push({ s, i }); }); this.mesh(bulbs, new THREE.MeshBasicMaterial({ color: 0xfff1d6 }), false); if (cold.length) this.mesh(cold, this.cold, false); this.mesh(caps, new THREE.MeshStandardMaterial({ color: 0x2c2f33, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide }), false); }
 
-  setDoor(id: string, k: number) { const d = this.doors.get(id); if (!d) return; if (id === 'gate') d.position.y = k * 3.1; else { d.position.x = k * 1.75; } }
+  setDoor(id: string, k: number) { const d = this.doors.get(id); if (!d) return; if (id === 'gate') d.position.y = k * 3.1; else if (id === 'stack') { d.position.y = 9.5 * k * k * (3 - 2 * k); d.rotation.y = 0; } else { d.position.x = k * 1.75; } }
   /** Returns true when the shadow map has to be drawn again. */
   update(dt: number, eye: THREE.Vector3, tick: number) {
     this.time.value += dt; this.panes.update(dt); this.inside.update(eye); const t = this.time.value; if (NIGHT) { this.ferry.position.x = -70 + t * 0.25 % 60; this.cold.color.setHex(this.powered ? 0xfff1d6 : 0x23262b); } this.sea.update(t); for (const [i, b] of this.afloat.entries()) { b.o.position.y = b.y + Math.sin(t * 0.8 + i * 1.7) * 0.07 * b.k; b.o.rotation.set(Math.sin(t * 0.66 + i) * 0.018 * b.k, b.turn + Math.sin(t * 0.2 + i * 2) * 0.02, Math.sin(t * 0.92 + i * 2.1) * 0.045 * b.k); }
     this.fade += ((this.lightOn ? 1 : 0) - this.fade) * (1 - Math.exp(-dt * 3)); this.harbour.visible = this.fade > 0.01 && !NIGHT; this.harbour.children.forEach((c) => { const m = (c as THREE.Mesh).material as THREE.ShaderMaterial & THREE.SpriteMaterial; if (m.uniforms) m.uniforms.a.value = 0.34 * this.fade; else m.opacity = this.fade; }); this.panelLamp.color.setHex((NIGHT ? !this.powered : this.lightOn) ? 0xff3b1f : 0x58ff7a);
-    this.beams[0].rotation.y = t * 0.9; this.beams[1].rotation.y = -t * 0.45; for (const g of this.glows) if (g.i >= 0) g.s.visible = this.powered || lamps[g.i].group !== 'power'; else if (NIGHT) { g.s.visible = this.lightOn; g.s.material.opacity = 0.55 + 0.45 * Math.sin(t * 2.2); } else g.s.material.opacity = Math.sin(t * 2.2) > 0.2 ? 1 : 0.08;
+    this.beams[0].rotation.y = t * 0.9; this.beams[1].rotation.y = -t * 0.45; for (const g of this.glows) if (g.i >= 0) g.s.visible = this.powered || lamps[g.i].group !== 'power'; else if (g.i === -2) g.s.material.opacity = Math.sin(t * 2.2 + g.s.position.z) > 0.2 ? 1 : 0.1; else if (NIGHT) { g.s.visible = this.lightOn; g.s.material.opacity = 0.55 + 0.45 * Math.sin(t * 2.2); } else g.s.material.opacity = Math.sin(t * 2.2) > 0.2 ? 1 : 0.08;
     // only the nearest lamps really light the scene
     const near = lamps.map((l, i) => ({ l, i, d: Math.hypot(l.x - eye.x, l.z - eye.z) - l.range * 0.4 })).sort((a, b) => a.d - b.d);
     if (this.main !== near[0].i) { const old = near.findIndex((n) => n.i === this.main); if (old > 0 && near[0].d > near[old].d - 1.5) near.unshift(...near.splice(old, 1)); else { this.main = near[0].i; this.lights[0].shadow.needsUpdate = true; } } // do not flicker between two lamps

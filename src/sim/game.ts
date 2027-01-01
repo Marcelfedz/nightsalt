@@ -1,14 +1,14 @@
 /** The whole game without pictures or sound: one step is 1/60 s, everything that happens is reported as events. */
 import { ammo, glass, guards as specs, loot, START, type Box, type GuardSpec } from './map.ts';
 import { SPOKEN } from './spoken.ts';
-import { ending, slug, spotted, stages, type Line } from './mission.ts';
+import { ending, slug, spotted, stages, type Line, type Stage } from './mission.ts';
 import { mend, ray, setGone, shatter } from './space.ts';
 import { eye, newPlayer, walk, type Input, type Player, type Step } from './player.ts';
 import { hitGuard, Squad, type Guard, type GuardEvent } from './guard.ts';
 import { forward, GUNS, kick, spread, Weapon, weaponStep, type Cue, type GunId } from './weapon.ts';
 export type V3 = [number, number, number];
 export type Event = (Step & { t: 'move' }) | { t: 'shot'; gun: GunId; from: V3; to: V3; normal: V3; box: Box | null; hit: 'wall' | 'ground' | 'air' | 'guard' } | { t: 'dry' | 'reload' | 'loaded' | 'swap' | Cue; gun: GunId } | { t: 'taken'; gun: GunId } | GuardEvent
-  | { t: 'radio'; line: Line } | { t: 'goal'; text: string } | { t: 'lightOut' | 'checkpoint' | 'gate' | 'power' | 'call' | 'won' | 'back' | 'crank' } | { t: 'pickup'; n: number }
+  | { t: 'radio'; line: Line } | { t: 'goal'; text: string } | { t: 'lightOut' | 'checkpoint' | 'gate' | 'power' | 'call' | 'crane' | 'blackout' | 'lamp' | 'won' | 'back' | 'crank' } | { t: 'pickup'; n: number }
   | { t: 'guardHit'; id: string; head: boolean; dead: boolean } | { t: 'hurt'; x: number; z: number } | { t: 'fallen' };
 export class Game {
   player: Player; weapon = new Weapon(); squad: Squad; time = 0; events: Event[] = []; stats = { shots: 0, hits: 0, heads: 0, kills: 0, falls: 0, seen: 0 }; private seed: number;
@@ -26,6 +26,7 @@ export class Game {
       const near = this.nearGun; if (i.use && !this.useHeld && near && !this.canUse) { this.looted.add(near.key); this.weapon.take(near.gun, near.mag, near.reserve); this.say({ t: 'taken', gun: near.gun }); } this.useHeld = i.use;
       if (this.time - p.hurtAt > 4.5 && p.hp < 100) p.hp = Math.min(100, p.hp + 32 * dt); // out of danger, she catches her breath
     }
+    if (i.lamp && !this.lampHeld && this.has('lamp')) this.lamp = !this.lamp; this.lampHeld = i.lamp; this.squad.sight = this.has('blackout') ? this.lamp ? 0.85 : 0.36 : 1;
     if (this.story) this.mission(i, dt);
     this.squad.step(p, this.time, dt, this.rnd, this.say, (damage, from) => { if (p.hp <= 0 || this.won) return; p.hp -= damage; p.hurtAt = this.time; this.say({ t: 'hurt', x: from.x, z: from.z }); if (p.hp <= 0) { p.hp = 0; this.stats.falls++; this.say({ t: 'fallen' }); } });
   }
@@ -35,6 +36,16 @@ export class Game {
     for (const l of loot) if (!this.weapon.guns[l.gun] && !this.looted.has(l.gun) && close(l.x, l.y, l.z)) return { key: l.gun, gun: l.gun };
     if (!this.weapon.guns.vesper) for (const g of this.squad.guards) if (g.mood === 'dead' && this.time - g.died > 0.6 && close(g.x, g.y, g.z)) return { key: g.id, gun: 'vesper', mag: Math.max(6, g.mag), reserve: 25 }; return null;
   }
+  /** Has this already happened in the story? */
+  has(event: NonNullable<Stage['then']>['event']) { return stages.some((s, i) => s.then?.event === event && (i < this.stage || (this.won && i === this.stage))); }
+  /** Her lamp: she finds it in the fourth mission, and it gives her away. */
+  lamp = false; private lampHeld = false;
+  /** Who is left of the ones that have to fall. */
+  get marks() { const c = this.objective?.clear; return c ? this.squad.guards.filter((g) => c.includes(g.id) && g.mood !== 'dead') : []; }
+  /** The long rifle, while it is needed and she does not have it. */
+  get rifle() { return this.objective?.clear && !this.weapon.guns.longshore ? loot.find((l) => l.gun === 'longshore') ?? null : null; }
+  /** Where the marker goes: the nearest of them, or the place itself. */
+  get aim() { const o = this.objective; if (!o || o.blind) return null; const p = this.player, m = this.marks.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (this.rifle) return this.rifle; return m ? { x: m.x, y: m.y + 2.1, z: m.z } : o.at; }
   get objective() { return this.won ? null : stages[this.stage]; }
   /** Close enough to the thing that has to be used, and looking roughly at it. */
   get canUse() { const s = this.objective, p = this.player; if (!s?.hold || Math.hypot(s.at.x - p.x, s.at.z - p.z) > s.hold.reach) return false; const [fx, , fz] = forward(p.yaw, 0), d = Math.hypot(s.at.x - p.x, s.at.z - p.z) || 1; return ((s.at.x - p.x) * fx + (s.at.z - p.z) * fz) / d > 0.35 || d < 0.6; }
@@ -44,7 +55,7 @@ export class Game {
   private next() { this.stage++; this.hold = 0; const s = stages[this.stage]; this.siege = s.defend?.seconds ?? 0; this.lines = [...s.say]; this.lineEnd = Math.min(this.lineEnd, this.time + 0.4); this.say({ t: 'goal', text: s.goal }); this.checkpoint(s.from); }
   /** Back to the last checkpoint: whoever was down then stays down, the rest are on patrol again. */
   retry() {
-    const s = this.save; this.player = newPlayer(s.from); this.weapon = new Weapon(); this.weapon.guns = structuredClone(s.guns); this.weapon.now = s.now; this.looted = new Set(s.looted); this.stage = s.stage; this.hold = 0; this.taken = new Set(s.taken); this.searched = new Set(s.searched); this.lines = []; this.lineEnd = this.time;
+    const s = this.save; this.player = newPlayer(s.from); this.weapon = new Weapon(); this.weapon.guns = structuredClone(s.guns); this.weapon.now = s.now; this.looted = new Set(s.looted); this.stage = s.stage; this.lamp = this.has('lamp'); this.hold = 0; this.taken = new Set(s.taken); this.searched = new Set(s.searched); this.lines = []; this.lineEnd = this.time;
     this.squad = new Squad(specs.filter((g) => (!g.wave || s.called.includes(g.wave)) && !s.dead.includes(g.id))); this.opened = [...s.opened]; this.called = [...s.called]; this.siege = stages[s.stage].defend?.seconds ?? 0; setGone(this.opened); this.events = []; this.say({ t: 'back' }); this.say({ t: 'goal', text: stages[s.stage].goal });
   }
   private mission(i: Input, dt: number) {
@@ -57,6 +68,7 @@ export class Game {
     if (s.rests) for (const c of s.rests) if (p.z < c.z && c.from.z < this.save.from.z && !this.squad.fighting) this.checkpoint(c.from);
     if (s.near && !this.saidNear.has(this.stage) && p.z < s.near.z) { this.saidNear.add(this.stage); this.lines.push(...s.near.say); }
     if (s.zone) { const [x0, x1, z0, z1] = s.zone; if (p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) this.finish(); return; }
+    if (s.clear) { if (!this.marks.length) this.finish(); return; }
     if (s.defend) { const was = s.defend.seconds - this.siege; this.siege = Math.max(0, this.siege - dt); const now = s.defend.seconds - this.siege; for (const [at, wave] of s.defend.waves) if (was < at && now >= at) this.send(wave, [s.at.x, s.at.z]); if (this.siege <= 0) this.finish(); return; }
     if (!s.hold) return; if (i.use && this.canUse) { const was = this.hold; this.hold += dt; if (s.hold.loud && Math.floor(was * 2.5) !== Math.floor(this.hold * 2.5)) { this.say({ t: 'crank' }); this.squad.noise(p.x, p.z, 34, this.time, this.rnd, this.say); } } else if (!s.hold.loud) this.hold = 0;
     if (this.hold >= s.hold.seconds) this.finish();
@@ -65,7 +77,7 @@ export class Game {
   private send(wave: string, look: [number, number]) { this.called.push(wave); const more = new Squad(specs.filter((g) => g.wave === wave)).guards; this.squad.guards.push(...more); for (const g of more) { g.mood = 'look'; g.last = { x: look[0] + (this.rnd() - 0.5) * 4, z: look[1] + (this.rnd() - 0.5) * 4 }; g.until = this.time + (stages[this.stage].defend ? 60 : 14); g.wait = 1.5 + this.rnd() * 2; } }
   /** This part is done: what it sets off, and on to the next, or the end. */
   private finish() {
-    const t = stages[this.stage].then; if (t?.event) this.say({ t: t.event }); if (t?.open) { this.opened = [...t.open]; setGone(this.opened); }
+    const t = stages[this.stage].then; if (t?.event) this.say({ t: t.event }); if (t?.event === 'lamp') this.lamp = true; if (t?.open) { this.opened = [...t.open]; setGone(this.opened); }
     if (this.stage === stages.length - 1) { this.won = true; this.lines = [...ending]; this.lineEnd = this.time + 0.6; this.say({ t: 'won' }); return; }
     this.next(); if (t?.wave) this.send(t.wave, t.look ?? [this.player.x, this.player.z]);
   }
