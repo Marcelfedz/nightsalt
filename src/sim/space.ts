@@ -11,7 +11,7 @@ export const solid = (b: Box) => !(b.id && gone.has(b.id));
 const CELL = 4, NX = Math.ceil((BOUNDS.x1 - BOUNDS.x0 + 8) / CELL), NZ = Math.ceil((BOUNDS.z1 - BOUNDS.z0 + 8) / CELL);
 const cells: Box[][] = Array.from({ length: NX * NZ }, () => []);
 const cx = (x: number) => Math.min(NX - 1, Math.max(0, Math.floor((x - BOUNDS.x0 + 4) / CELL))), cz = (z: number) => Math.min(NZ - 1, Math.max(0, Math.floor((z - BOUNDS.z0 + 4) / CELL)));
-for (const b of boxes) for (let i = cx(b.x - b.w / 2); i <= cx(b.x + b.w / 2); i++) for (let j = cz(b.z - b.d / 2); j <= cz(b.z + b.d / 2); j++) cells[j * NX + i].push(b);
+for (const b of boxes) if (!b.soft) for (let i = cx(b.x - b.w / 2); i <= cx(b.x + b.w / 2); i++) for (let j = cz(b.z - b.d / 2); j <= cz(b.z + b.d / 2); j++) cells[j * NX + i].push(b);
 
 // ---- windows
 const broken = new Set<number>(), real = glass.map((g, i) => ({ g, i })).filter(({ g }) => g.blind === undefined);

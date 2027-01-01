@@ -1,6 +1,6 @@
 /** Sound: recordings for shots and steps, everything else made on the spot with noise and tones. */
 import type { Event } from './sim/game.ts';
-import { glass, MISSION } from './sim/map.ts';
+import { glass, look, MISSION } from './sim/map.ts';
 import { everyLine, slug } from './sim/mission.ts';
 import { settings } from './ui.ts';
 const BARKS = ['spotted1', 'spotted2', 'heard1', 'heard2', 'lost1', 'reload1', 'push1', 'down1'], FX = ['sea', 'pumps', 'horn', 'gate', 'breaker', 'crank', 'fall', 'hurt1', 'hurt2', 'hurt3', 'breath', 'gundrop', 'lastbreath', 'ringing', 'glass1', 'glass2'];
@@ -8,9 +8,9 @@ const SPEECH = [...everyLine.map((l) => slug(l[1])), ...['a', 'b', 'c'].flatMap(
 const VOICE = { kestrel: 'pistol', vesper: 'smg', warden: 'rifle', longshore: 'bolt' };
 type At = { x: number; y: number; z: number };
 /** What hums: the pumps of the salt works, or the generator once it runs. */
-const PUMPS = MISSION === 2 ? { x: 15.6, z: -132 } : { x: -7, z: 0.4 };
+const PUMPS = look.hum;
 export class Sound {
-  hum = MISSION === 1;
+  hum = MISSION !== 2;
   private c: AudioContext | null = null; private out!: GainNode; private room!: ConvolverNode; private hush!: BiquadFilterNode; private clips = new Map<string, AudioBuffer>(); private raw = new Map<string, Promise<ArrayBuffer>>(); private noise!: AudioBuffer; private tension!: GainNode; private beat = 0; private heart = 0; private foot = 0; private meter!: AnalyserNode; private wet!: GainNode; private bed!: GainNode; private takes = new Map<string, number>(); private sea: GainNode | null = null; private pumps: GainNode | null = null; private breath: GainNode | null = null; private talk: AudioBufferSourceNode | null = null; private shout = 0; private ache = 0; private horn = 9; played: Record<string, number> = {};
   constructor() { for (const n of [...['pistol', 'smg', 'rifle', 'bolt'].flatMap((g) => [`${g}_1`, `${g}_2`, `${g}_3`, `${g}_far`]), 'pistol_out', 'pistol_in', 'pistol_rack', 'rifle_out', 'rifle_in', 'rifle_rack', 'bolt_rack', ...['sand', 'stone'].flatMap((s) => ['L1', 'R1', 'L2', 'R2'].map((k) => s + k))]) this.raw.set(n, fetch(`assets/snd/${n}.ogg`).then((r) => r.arrayBuffer())); for (const n of SPEECH) this.raw.set(n, fetch(`assets/voice/${n}.ogg`).then((r) => r.arrayBuffer())); }
   /** Browsers only allow sound after a click. */
@@ -68,7 +68,7 @@ export class Sound {
       case 'taken': this.clip('rifle_in', 0.6, null, 0.3); break;
       case 'move': if (e.kind === 'step') this.step(e.surface, 0.14 + e.power * 0.3, null); else if (e.kind === 'land') { this.step(e.surface, 0.6, null); this.tone(90, 0.12, 0.3 * e.power, null, 0, 'sine', 45); } else if (e.kind === 'slide') this.puff(1100, 0.7, 0.6, 0.35, null, 0, 'bandpass', 400); break;
       case 'guardStep': if (Math.hypot(e.x - me.x, e.z - me.z) < 22) this.step(surfaceAt(e.x, e.y, e.z), 0.5, e); break;
-      case 'guardShot': { const at = { x: e.from[0], y: e.from[1], z: e.from[2] }, d = Math.hypot(at.x - me.x, at.z - me.z); if (d > 24) this.clip('smg_far', 0.8, at, 0.5, 1, 14); else this.bang('smg', 0.8, at, 10); if (!e.hit) { const [ax, , az] = e.from, dx = e.to[0] - ax, dz = e.to[2] - az, k = Math.max(0, Math.min(1, ((me.x - ax) * dx + (me.z - az) * dz) / (dx * dx + dz * dz || 1))), near = { x: ax + dx * k, y: 1.5, z: az + dz * k }; if (Math.hypot(near.x - me.x, near.z - me.z) < 2 && k < 1) this.puff(3600, 3, 0.09, 0.4, near, 0, 'bandpass', 1500); } break; }
+      case 'guardShot': { const at = { x: e.from[0], y: e.from[1], z: e.from[2] }, d = Math.hypot(at.x - me.x, at.z - me.z); if (e.rifle) this.clip(d > 24 ? 'bolt_far' : 'bolt_1', 1, at, 0.7, 1, 22); else if (d > 24) this.clip('smg_far', 0.8, at, 0.5, 1, 14); else this.bang('smg', 0.8, at, 10); if (!e.hit) { const [ax, , az] = e.from, dx = e.to[0] - ax, dz = e.to[2] - az, k = Math.max(0, Math.min(1, ((me.x - ax) * dx + (me.z - az) * dz) / (dx * dx + dz * dz || 1))), near = { x: ax + dx * k, y: 1.5, z: az + dz * k }; if (Math.hypot(near.x - me.x, near.z - me.z) < 2 && k < 1) this.puff(3600, 3, 0.09, 0.4, near, 0, 'bandpass', 1500); } break; }
       case 'guardHit': if (e.dead) { const at = where(e.id), m = mate(e.id); if (at) this.clip('fx_fall', 0.8, at, 0.2, 1, 6); if (m) setTimeout(() => this.c && this.bark(m, 'down1', where(m)), 650); } this.puff(480, 1.2, 0.08, 0.5); this.tone(e.dead ? 620 : 980, e.dead ? 0.16 : 0.05, 0.1, null, 0, 'triangle', e.dead ? 410 : 900); if (e.head) this.tone(1900, 0.12, 0.09, null, 0, 'triangle'); break;
       case 'hurt': if (this.c.currentTime > this.ache) { this.ache = this.c.currentTime + 1.1; this.clip(`fx_hurt${1 + Math.floor(Math.random() * 3)}`, 0.5); } this.puff(260, 0.8, 0.16, 0.8, null, 0, 'lowpass'); this.tone(75, 0.18, 0.5, null, 0, 'sine', 40); break;
       case 'fallen': this.die(); break;
@@ -83,6 +83,9 @@ export class Sound {
       case 'glass': { const g = glass[e.i], at = { x: g.x, y: g.y + 0.5, z: g.z }; this.clip(`fx_glass${1 + e.i % 2}`, 0.8, at, 0.35, 1, 8); break; }
       case 'power': this.hum = true; this.clip('fx_breaker', 0.8, null, 0.4); this.tone(38, 2.4, 0.35, null, 0.3, 'sawtooth', 58); break;
       case 'call': for (let k = 0; k < 5; k++) this.puff(1500 + k * 420, 3, 0.3, 0.12, null, k * 0.22); this.tone(1050, 0.12, 0.05, null, 0.1); this.tone(1050, 0.12, 0.05, null, 0.4); break;
+      case 'crane': this.clip('fx_gate', 1, null, 0.3, 0.8); this.tone(44, 3.4, 0.3, null, 0.2, 'sawtooth', 62); break;
+      case 'blackout': this.clip('fx_breaker', 1, null, 0.6); this.tone(92, 2.6, 0.4, null, 0.1, 'sawtooth', 24); break;
+      case 'lamp': this.click(0, 2400, 0.5); break;
       case 'crank': this.clip('fx_crank', 0.75, null, 0.1); break;
       case 'gate': this.clip('fx_gate', 0.9, null, 0.2); break;
       case 'pickup': if (e.n) { this.click(0, 2100, 0.35); this.click(0.09, 2700, 0.3); } break;
@@ -91,7 +94,7 @@ export class Sound {
   }
   update(dt: number, me: At, yaw: number, hp: number, fight: boolean, indoors: boolean) {
     const c = this.c; if (!c || c.state !== 'running') return; const l = c.listener, t = c.currentTime; if (l.positionX) { l.positionX.value = me.x; l.positionY.value = me.y; l.positionZ.value = me.z; l.forwardX.value = -Math.sin(yaw); l.forwardY.value = 0; l.forwardZ.value = -Math.cos(yaw); } else { l.setPosition(me.x, me.y, me.z); l.setOrientation(-Math.sin(yaw), 0, -Math.cos(yaw), 0, 1, 0); }
-    this.sea?.gain.setTargetAtTime((indoors ? 0.12 : 0.5) * (MISSION === 2 ? 0.35 : 1), t, 0.4); this.pumps?.gain.setTargetAtTime(0.4 / (1 + ((this.hum ? Math.hypot(me.x - PUMPS.x, me.z - PUMPS.z) : 1e6) / (indoors ? 6 : 2.2)) ** 2), t, 0.3); this.breath?.gain.setTargetAtTime(hp > 0 && hp < 45 ? 0.35 : 0, t, 0.4);
+    this.sea?.gain.setTargetAtTime((indoors ? 0.12 : 0.5) * look.sea, t, 0.4); this.pumps?.gain.setTargetAtTime(0.4 / (1 + ((this.hum ? Math.hypot(me.x - PUMPS.x, me.z - PUMPS.z) : 1e6) / (indoors ? 6 : 2.2)) ** 2), t, 0.3); this.breath?.gain.setTargetAtTime(hp > 0 && hp < 45 ? 0.35 : 0, t, 0.4);
     if ((this.horn -= dt) <= 0) { this.horn = 42 + Math.random() * 25; this.clip('fx_horn', 0.5, { x: -118, y: 40, z: -205 }, 0.3, 1, 130); }
     this.wet.gain.setTargetAtTime(indoors ? 0.85 : 0.07, t, 0.15);
     this.tension.gain.setTargetAtTime(fight ? 0.85 : 0, t, fight ? 0.6 : 2.5); if (!this.dead) this.hush.frequency.setTargetAtTime(hp < 40 ? 900 + hp * 45 : 20000, t, 0.12);

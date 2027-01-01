@@ -10,7 +10,7 @@ One night, from dusk to dawn, on a salt-making island in a strait full of rocks.
 |---|---|---|---|
 | 1 | Low Tide | Ashore through the salt pans, pump house, harbour light out | Pistol, stealth or noise |
 | 2 | Dead Air | Start the generator, call for help, hold the station, answer the ferry, put out the red light | Climb and hold |
-| 3 | Crane Nine | Snipers across the port | Long range |
+| 3 | Crane Nine | Riflemen over the port, the harbour log, crane nine, the quay lights | Long range |
 | 4 | Blackout | Shut the power station down, learn the truth, get out in the dark | No light, no map |
 | 5 | Relight | Light the beacons again and hold them | Defence |
 | 6 | Nightsalt | Up the lighthouse, Keeper, the lamp, before the ferry arrives | Everything, against the clock |
@@ -26,5 +26,16 @@ It starts at 21:10, on the road Mara opened at the end of *Low Tide*, and by moo
 5. **The mast.** She climbs it and puts out the red light. From up there she sees lights on the water. "Fishing boats," says Keeper. "Two hundred aboard, she said."
 
 What the player should be left with: Keeper said nobody sails tonight, twice, and there is a ship out there. Mara doubts him, but she has no proof and nobody else to talk to. The witness on board is not mentioned until *Blackout*.
+
+## Crane Nine, step by step
+
+22:35. Keeper promised an explanation at crane nine. He never gives it.
+
+1. **The lookout.** A rifle and a view. Three riflemen look down on the port; a red line shows where each one aims.
+2. **The harbour office.** She reads the log of that morning: at ten past six the lighthouse asked for every light to be out tonight. Halden Grey landed at seven. Keeper says he had seen their boats and was afraid. He had never mentioned it.
+3. **Crane nine** lifts the container that blocks the end of the quay, and wakes everybody up. The best rifleman is on top of it.
+4. **The quay lights.** She puts them out. Instead of explaining, Keeper sends her to the power station: "It is the only one that keeps you alive tonight."
+
+What the player should be left with: he asked for the dark before there was anybody to hide from.
 
 Rules: no blood, real-looking weapons with invented names, and the lighthouse is visible from every mission.

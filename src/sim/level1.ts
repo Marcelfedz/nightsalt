@@ -2,13 +2,14 @@
  * Mission 1, Low Tide. The whole level is upright boxes: they stop bodies and bullets, and the renderer dresses them.
  * Metres; y is up; the mission runs from the beach (z = 60) towards the gate (z = -70).
  */
-import { builder, type GuardSpec, type Lamp, type Loot, type Zone } from './build.ts';
+import { builder, type GuardSpec, type Lamp, type Look, type Loot, type Zone } from './build.ts';
 const { things, rooms, put, fill, glass, boxes, roofs, panes, mounds, add, wall, house, windows, container, mound, crate, barrel, barrier } = builder();
 export { things, rooms, glass, boxes, roofs, panes, mounds };
 export const BOUNDS = { x0: -43.6, x1: 57, z0: -76, z1: 61 };
 /** The landing: nobody on patrol looks this far, so there is time to listen to the radio. Noise still gives her away. */
 export const LANDING = 49.4;
 export const START = { x: -3, z: 57, yaw: 0 }, SEEDS: [number, number][] = [[-3, 57], [0, 0], [0, -20]];
+export const look: Look = { night: false, up: 0, hum: { x: -7, z: 0.4 }, sea: 1, tall: 22, open: [0, 1, -20], title: [0.52, 0.045, -0.15] };
 export const pans: Zone[] = [];
 export const lamps: Lamp[] = [];
 

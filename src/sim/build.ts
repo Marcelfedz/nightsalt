@@ -1,9 +1,11 @@
 /** What a level is made of, and the small vocabulary to write one. Everything is upright boxes in metres; y is up. */
 import { furnisher, type Door } from './rooms.ts';
 export type Skin = 'concrete' | 'plaster' | 'iron' | 'planks' | 'rust' | 'stone' | 'container' | 'salt' | 'fence' | 'crate' | 'milcrate' | 'oldcrate' | 'barrel' | 'barrier' | 'pump' | 'panel' | 'tower' | 'gate' | 'none' | 'white' | 'ochre' | 'slate' | 'car' | 'bench' | 'tyre' | 'utility' | 'tiles' | 'terrace' | 'grate' | 'rail' | 'radio' | 'dish';
-export interface Box { x: number; y: number; z: number; w: number; h: number; d: number; skin: Skin; id?: string; tint?: number; /** the renderer skips it: another model covers it */ ghost?: boolean; /** ground: guards walk on it as on the floor */ land?: boolean }
+export interface Box { x: number; y: number; z: number; w: number; h: number; d: number; skin: Skin; id?: string; tint?: number; /** the renderer skips it: another model covers it */ ghost?: boolean; /** ground: guards walk on it as on the floor */ land?: boolean; /** only to be seen: nothing stops at it */ soft?: boolean }
 export interface Zone { x: number; z: number; w: number; d: number }
-export interface GuardSpec { id: string; route: [number, number][]; wave?: string; hp?: number }
+export interface GuardSpec { id: string; route: [number, number][]; wave?: string; hp?: number; /** a rifleman up on something this high: he never leaves it, and a red line shows where he aims */ perch?: number }
+/** How a level looks and sounds, besides its boxes. */
+export interface Look { night: boolean; /** metres above the salt works */ up: number; /** the engine that hums */ hum: { x: number; z: number }; /** how loud the sea is */ sea: number; /** height of the baked shade, in cells, and a spot under the open sky */ tall: number; open: [number, number, number]; /** the title page: camera turn and tilt, and Mara's place */ title: [yaw: number, tilt: number, side: number] }
 
 export interface Lamp { x: number; y: number; z: number; color: number; power: number; range: number; group?: string; /** hangs from a post */ post?: boolean }
 export interface Loot { gun: 'warden' | 'longshore'; x: number; y: number; z: number; turn: number }

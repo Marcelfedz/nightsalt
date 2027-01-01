@@ -14,7 +14,7 @@ A short first-person shooter campaign for the browser. One night, one island, an
 
 ![The bag, with three of the four guns found](docs/weapons.jpg)
 
-Two of six missions can be played from start to end: *Low Tide* and *Dead Air*. The title page lets you choose. The story of all six is in [docs/STORY.md](docs/STORY.md) (spoilers).
+Three of six missions can be played from start to end: *Low Tide*, *Dead Air* and *Crane Nine*. The title page lets you choose. The story of all six is in [docs/STORY.md](docs/STORY.md) (spoilers).
 
 ## Play
 
@@ -37,7 +37,7 @@ More detail in [docs/DEVELOPING.md](docs/DEVELOPING.md).
 - `src/sim` is the whole game without pictures: level, movement, pistol, guards and mission. It runs in Node, so tests and bots play it.
 - `src/render` draws it with Three.js. `src/audio.ts` mixes real recordings with sounds made on the spot.
 - `npm test` checks the rules. `node scripts/play.mjs` opens the built game in Chrome with real input; its header lists the options.
-- `npm run bake` works out the ambient occlusion again. Run it after changing the map, with `NIGHTSALT_MISSION=2` for the second one.
+- `npm run bake` works out the ambient occlusion again. Run it after changing the map, with `NIGHTSALT_MISSION=2` or `3` for the others.
 - `node scripts/voices.mjs` records the lines of `src/sim/story1.ts` and `story2.ts` that have no voice yet. It needs `ELEVENLABS_API_KEY`.
 - `node scripts/assets.mjs` rebuilds the models, textures and sounds from their sources.
 

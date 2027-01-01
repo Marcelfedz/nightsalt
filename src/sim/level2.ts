@@ -2,12 +2,13 @@
  * Mission 2, Dead Air: the radio station on the hill behind the salt works, on three terraces that climb north.
  * Same map of the island as mission 1, seen from HILL metres higher, so everything below is where it was.
  */
-import { builder, type GuardSpec, type Lamp, type Loot, type Zone } from './build.ts';
+import { builder, type GuardSpec, type Lamp, type Look, type Loot, type Zone } from './build.ts';
 const { B, things, rooms, put, fill, glass, boxes, roofs, panes, mounds, add, wall, house, container, crate, barrel, barrier } = builder();
 export { things, rooms, glass, boxes, roofs, panes, mounds };
 export const BOUNDS = { x0: 8, x1: 84, z0: -194, z1: -98 };
 export const LANDING = -105, START = { x: 30, z: -101, yaw: 0 }, SEEDS: [number, number][] = [[30, -101]];
 export const pans: Zone[] = [], inPan = () => false; export const lamps: Lamp[] = [];
+export const look: Look = { night: true, up: 15, hum: { x: 15.6, z: -132 }, sea: 0.35, tall: 38, open: [44, 2, -108], title: [0.12, 0.13, 0.62] };
 /** The mast, and how high its platform is above the top terrace. */
 export const MAST = { x: 54, z: -168 }, DECK = 7.04;
 const T1 = 1.8, T2 = 3.6, land = { land: true };

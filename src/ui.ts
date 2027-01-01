@@ -5,8 +5,8 @@ import { go, lead, slug, STORIES, title, when } from './sim/mission.ts';
 import { SPOKEN } from './sim/spoken.ts';
 import { GUNS, SLOTS, type GunId, type Weapon } from './sim/weapon.ts';
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
-export interface Settings { look: number; volume: number; invert: boolean; air: boolean; best: number; best2: number; /** the guns she had at the end of the first mission */ kit: Weapon['guns'] | null }
-const KEY = 'nightsalt.v1'; export const settings: Settings = { look: 1, volume: 0.8, invert: false, air: true, best: 0, best2: 0, kit: null };
+export interface Settings { look: number; volume: number; invert: boolean; air: boolean; best: number; best2: number; /** best time of each mission */ times: number[]; /** the guns she had at the end of the first mission */ kit: Weapon['guns'] | null }
+const KEY = 'nightsalt.v1'; export const settings: Settings = { look: 1, volume: 0.8, invert: false, air: true, best: 0, best2: 0, times: [], kit: null };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* a broken save is not worth a crash */ }
 export const store = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private windows may refuse */ } };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -16,7 +16,7 @@ export class Ui {
   constructor(act: { play: () => void; resume: () => void; again: () => void; volume: () => void }) {
     $('#lead').innerHTML = lead; $('#go').textContent = go; $('.when').textContent = `Salt island, ${when}`; $('#which').textContent = `Mission ${MISSION}`; $('#end h2').textContent = title;
     $('#missions').innerHTML = STORIES.map((s, n) => n + 1 === MISSION ? `<b aria-current="page">${n + 1}. ${s.title}</b>` : `<a href="?mission=${n + 1}">${n + 1}. ${s.title}</a>`).join('');
-    const next = STORIES[MISSION]; $('#onward').hidden = !next; $('#replay').classList.toggle('quiet', !!next); $('#after').textContent = next ? `Next: ${next.title}.` : 'Next: Crane Nine, down at the port. Not built yet.'; $('#onward').addEventListener('click', () => { location.search = `?mission=${MISSION + 1}`; });
+    const next = STORIES[MISSION]; $('#onward').hidden = !next; $('#replay').classList.toggle('quiet', !!next); $('#after').textContent = next ? `Next: ${next.title}.` : MISSION === 3 ? 'Next: Blackout, the power station. Not built yet.' : ''; $('#onward').addEventListener('click', () => { location.search = `?mission=${MISSION + 1}`; });
     $('#go').addEventListener('click', act.play); $('#resume').addEventListener('click', act.resume); $('#restart').addEventListener('click', act.again); $('#replay').addEventListener('click', act.again); $('#rise').addEventListener('click', act.resume);
     const look = $<HTMLInputElement>('#look'), volume = $<HTMLInputElement>('#volume'), invert = $<HTMLInputElement>('#invert'); look.value = String(settings.look); volume.value = String(settings.volume); invert.checked = settings.invert;
     look.addEventListener('input', () => { settings.look = +look.value; store(); }); volume.addEventListener('input', () => { settings.volume = +volume.value; store(); act.volume(); }); invert.addEventListener('change', () => { settings.invert = invert.checked; store(); }); const air = $<HTMLInputElement>('#air'); air.checked = settings.air; air.addEventListener('change', () => { settings.air = air.checked; store(); }); this.show('title');
@@ -44,7 +44,7 @@ export class Ui {
     this.mark.hidden = !at || use; this.mark.style.opacity = String(1 - 0.75 * game.player.aim); if (at) { let { x, y } = at; if (!at.front) { x = x < 0.5 ? 0.96 : 0.04; y = 0.55; } this.mark.style.translate = `${Math.max(0.04, Math.min(0.96, x)) * innerWidth}px ${Math.max(0.1, Math.min(0.82, y)) * innerHeight}px`; const t = `${Math.round(at.far)} m`; if (this.mark.dataset.t !== t) { this.mark.dataset.t = t; this.mark.querySelector('span')!.textContent = t; } }
   }
   end(game: Game) {
-    const s = game.stats, key = MISSION === 2 ? 'best2' : 'best', best = settings[key] && settings[key] < game.time ? settings[key] : game.time; settings[key] = best; if (MISSION === 1) settings.kit = structuredClone(game.weapon.guns); store();
+    const s = game.stats, key = MISSION - 1, old = settings.times[key] || (MISSION === 1 ? settings.best : MISSION === 2 ? settings.best2 : 0), best = old && old < game.time ? old : game.time; settings.times[key] = best; settings.kit = structuredClone(game.weapon.guns); store();
     $('#stats').innerHTML = ([['Time', clock(game.time)], ['Best time', clock(best)], ['Accuracy', s.shots ? `${Math.round(s.hits / s.shots * 100)}%` : 'No shots fired'], ['Head shots', s.heads], ['Guards down', s.kills], ['Times spotted', s.seen], ['Falls', s.falls]] as [string, string | number][]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''); this.show('end');
   }
 }
